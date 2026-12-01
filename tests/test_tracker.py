@@ -236,6 +236,31 @@ class IdleWatchTest(unittest.TestCase):
 
 
 class AgentProcessTest(unittest.TestCase):
+    def test_disappearing_session_does_not_hide_other_remote_sessions(self):
+        class Gone(Exception):
+            def get_dbus_name(self):
+                return "org.freedesktop.DBus.Error.UnknownObject"
+
+        class Session:
+            def __init__(self, gone):
+                self.gone = gone
+
+            def Get(self, *args, **kwargs):
+                if self.gone:
+                    raise Gone()
+                return True
+
+        class Bus:
+            def get_object(self, service, path, **kwargs):
+                if path == "/org/freedesktop/login1":
+                    return self
+                return Session(path == "/gone")
+
+            def ListSessions(self, **kwargs):
+                return [("1", 1000, "user", "", "/gone"), ("2", 1000, "user", "", "/live")]
+
+        self.assertTrue(tracker.remote_agent_session(Bus()))
+
     def process(self, root, pid, command, cgroup):
         directory = os.path.join(root, str(pid))
         os.makedirs(directory)

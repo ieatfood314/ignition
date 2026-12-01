@@ -513,10 +513,16 @@ def remote_agent_session(bus):
     manager = bus.get_object("org.freedesktop.login1", "/org/freedesktop/login1")
     sessions = manager.ListSessions(dbus_interface="org.freedesktop.login1.Manager")
     for _, _, _, _, path in sessions:
-        session = bus.get_object("org.freedesktop.login1", path)
-        if session.Get("org.freedesktop.login1.Session", "Remote",
-                       dbus_interface="org.freedesktop.DBus.Properties"):
-            return True
+        try:
+            session = bus.get_object("org.freedesktop.login1", path, introspect=False)
+            if session.Get("org.freedesktop.login1.Session", "Remote",
+                           dbus_interface="org.freedesktop.DBus.Properties"):
+                return True
+        except Exception as e:
+            # A short SSH session can disappear between ListSessions and Get.
+            # Don't let it hide a different, still-live remote session.
+            if getattr(e, "get_dbus_name", lambda: "")() != "org.freedesktop.DBus.Error.UnknownObject":
+                raise
     return False
 
 
