@@ -6,6 +6,7 @@ import unittest
 from tests import _path  # noqa: F401
 from screen import core, tracker
 from screen.tracker import Recorder
+from screen.physical_input import EVENT, activity, trusted_device
 
 T = 1_780_000_000.0  # an arbitrary moment
 
@@ -167,6 +168,45 @@ class RecorderTest(unittest.TestCase):
         agents.input(T + 3001)
         self.assertFalse(self.r.agent)
 
+    def test_person_can_work_while_agents_and_ssh_sessions_run(self):
+        agents = tracker.AgentGate(self.r)
+        self.r.set_focus("zen", "Wikipedia", T)
+        agents.update(True, True, T)
+        self.assertFalse(self.r.active)
+        agents.physical_input(T + 10)
+        self.assertTrue(self.r.active)
+        self.run_for(T + 10, 120)
+        agents.note_remote(T + 130)
+        agents.update(True, True, T + 130)
+        self.assertTrue(self.r.active)
+        self.run_for(T + 130, 70)
+        agents.physical_input(T + 200)
+        self.run_for(T + 200, 100)
+        self.r.stop(T + 300)
+        self.assertEqual(self.spans(), [(10, 300, "zen", "Wikipedia")])
+
+    def test_human_presence_expires_even_if_agent_keeps_moving_mouse(self):
+        agents = tracker.AgentGate(self.r)
+        self.r.set_focus("kitty", "", T)
+        agents.update(True, True, T)
+        agents.physical_input(T + 1)
+        self.run_for(T + 1, 300)
+        agents.update(True, True, T + 301)
+        agents.input(T + 302)  # compositor/synthetic input is not hardware evidence
+        self.assertFalse(self.r.active)
+        agents.physical_input(T + 350)
+        self.assertTrue(self.r.active)
+
+    def test_person_watching_video_is_not_hidden_by_background_agents(self):
+        agents = tracker.AgentGate(self.r, lambda: True)
+        self.r.set_focus("zen", "YouTube", T)
+        agents.update(True, False, T)
+        agents.physical_input(T + 1)
+        agents.update(True, False, T + 600)
+        self.assertTrue(self.r.active)
+        agents.update(True, False, T + tracker.WATCHING_LIMIT + 1)
+        self.assertFalse(self.r.active)
+
     def test_suspend_ends_the_span_at_the_last_heartbeat(self):
         self.r.set_focus("kitty", "", T)
         t = self.run_for(T, 100)
@@ -212,6 +252,30 @@ class AgentProcessTest(unittest.TestCase):
             self.assertFalse(tracker.t3_agent_running(tmp))
             self.process(tmp, 12, "claude", "0::/user.slice/user@1000.service/app.slice/t3code.service\n")
             self.assertTrue(tracker.t3_agent_running(tmp))
+
+    def test_agent_scopes_used_by_current_t3_are_recognized(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.process(tmp, 12, "opencode", "0::/user.slice/app-t3code.slice/app-t3code-agents.slice/t3code-opencode-123.scope")
+            self.assertTrue(tracker.t3_agent_running(tmp))
+
+
+class PhysicalInputTest(unittest.TestCase):
+    def test_virtual_agent_input_is_not_human(self):
+        base = "/sys/devices/virtual/input/input1/event1"
+        for name in ("ydotoold virtual device", "Deskflow", "unknown", "ContextScroll virtual: ydotoold virtual device"):
+            self.assertFalse(trusted_device(base, name), name)
+        for name in ("kanata", "ContextScroll virtual: kanata", "ContextScroll virtual: key passthrough: Razer Keyboard"):
+            self.assertTrue(trusted_device(base, name), name)
+        self.assertTrue(trusted_device("/sys/devices/pci0000/usb/input1/event1", "Razer Keyboard"))
+
+    def test_only_presence_events_count_and_no_contents_are_returned(self):
+        def event(kind, code, value):
+            return EVENT.pack(0, 0, kind, code, value)
+        self.assertTrue(activity(event(1, 30, 1)))
+        self.assertTrue(activity(event(2, 0, 2)))
+        self.assertTrue(activity(event(3, 57, 12)))
+        for data in (event(0, 0, 0), event(1, 30, 0), event(1, 30, 2), event(3, 0, 100), event(3, 57, -1), b"x"):
+            self.assertFalse(activity(data))
 
 
 class ImportTest(unittest.TestCase):

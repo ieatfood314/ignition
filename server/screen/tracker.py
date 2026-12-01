@@ -26,6 +26,7 @@ import urllib.request
 
 from . import core
 from .wayland_idle import IdleWatch
+from .physical_input import PhysicalInput
 
 BUS_NAME = "ca.heeney.ignition.Tracker"
 OBJECT_PATH = "/ca/heeney/ignition/Tracker"
@@ -291,21 +292,31 @@ class IdleGate:
 
 
 class AgentGate:
-    """Keep agent-driven use out, including short sessions and the idle gaps between them.
+    """Keep agent-only use out without hiding a person using the same computer.
 
-    Once an agent has used the computer, fresh input after it has left is what gives the computer back to
-    the person. Without this, an agent's synthetic input looks like local activity for the next idle timeout.
+    Physical input gives the computer back immediately. When hardware input is
+    unavailable, keep the conservative compositor-only fallback: synthetic
+    input after an agent disconnects must not restart unattended recording.
     """
 
-    def __init__(self, recorder):
+    def __init__(self, recorder, policy_inhibited=lambda: False):
         self.recorder = recorder
+        self.policy_inhibited = policy_inhibited
         self.local = False
         self.remote = False
         self.latched = False
         self.last_active = 0.0
+        self.last_human = None
 
     def _apply(self, now):
-        self.recorder.set_agent(self.local or self.remote or self.latched, now)
+        allowance = WATCHING_LIMIT if self.policy_inhibited() else STILL_THERE
+        human = self.last_human is not None and 0 <= now - self.last_human < allowance
+        self.recorder.set_agent(not human and (self.local or self.remote or self.latched), now)
+
+    def physical_input(self, now):
+        """Local input wins over background agents, even during a remote session."""
+        self.last_human = now
+        self._apply(now)
 
     def note_remote(self, now):
         # SessionNew is delivered even for a session that has ended before the next process poll.
@@ -489,7 +500,8 @@ def t3_agent_running(proc_root="/proc"):
                 if f.read().strip() not in AGENT_COMMANDS:
                     continue
             with open(os.path.join(proc_root, pid, "cgroup")) as f:
-                if "/t3code.service" in f.read():
+                cgroup = f.read()
+                if "/t3code.service" in cgroup or "/app-t3code-agents" in cgroup:
                     return True
         except OSError:
             continue  # it exited, or belongs to another user
@@ -556,7 +568,16 @@ def run(hub=None):
             return False
 
     idle = IdleGate(recorder, policy_inhibited)
-    agents = AgentGate(recorder)
+    agents = AgentGate(recorder, policy_inhibited)
+
+    def on_physical_input(at):
+        agents.physical_input(at)
+        idle.raw(False, at)
+        idle.normal(False, at)
+        return False
+
+    physical = PhysicalInput(lambda at: GLib.idle_add(on_physical_input, at), log=log)
+    physical.start()
 
     def on_quiet(quiet):
         idle.normal(quiet, time.time())
@@ -567,7 +588,9 @@ def run(hub=None):
 
     def on_input(quiet):
         if not quiet:
-            agents.input(time.time())
+            # Compositor resumes can be synthetic; prefer local hardware when available.
+            if not physical.available:
+                agents.input(time.time())
 
     class Service(dbus.service.Object):
         @dbus.service.method(BUS_NAME, in_signature="ss")
@@ -578,7 +601,9 @@ def run(hub=None):
 
         @dbus.service.method(BUS_NAME, out_signature="s")
         def Status(self):
-            return json.dumps(status(recorder, uploader, device, name))
+            result = status(recorder, uploader, device, name)
+            result.update(physical_input_available=physical.available, last_human_input=physical.last_input)
+            return json.dumps(result)
 
         @dbus.service.method(BUS_NAME, out_signature="b")
         def Push(self):
@@ -646,8 +671,10 @@ def run(hub=None):
 
     def on_session_new(*_):
         now = time.time()
-        agents.note_remote(now)
         check_agents(now)
+        # SessionNew also announces local logins and user managers.
+        if agents.remote:
+            agents.note_remote(now)
 
     def on_session_removed(*_):
         check_agents(time.time())
@@ -716,5 +743,6 @@ def status(recorder, uploader, device, name):
         "device": device, "name": name, "version": core.VERSION, "hub": uploader.hub,
         "hub_error": uploader.error, "last_push": uploader.last_ok, "waiting": waiting,
         "recording": recorder.active, "locked": recorder.locked, "idle": recorder.idle, "agent": recorder.agent,
+        "focus": {"app": recorder.focus[0], "site": recorder.focus[1]} if recorder.focus else None,
         "now": {"app": recorder.open["app"], "site": recorder.open["site"]} if recorder.open else None,
     }
