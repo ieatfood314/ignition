@@ -210,6 +210,8 @@ class Recorder:
 
     def set_agent(self, active, now):
         """Remote and agent-driven desktop use isn't this person's screen time."""
+        if self.agent == bool(active):
+            return
         self.beat(now)
         self.agent = bool(active)
         if active:
@@ -309,8 +311,9 @@ class AgentGate:
         self.last_human = None
 
     def _apply(self, now):
-        allowance = WATCHING_LIMIT if self.policy_inhibited() else STILL_THERE
-        human = self.last_human is not None and 0 <= now - self.last_human < allowance
+        age = now - self.last_human if self.last_human is not None else -1
+        human = (0 <= age < STILL_THERE or
+                 STILL_THERE <= age < WATCHING_LIMIT and self.policy_inhibited())
         self.recorder.set_agent(not human and (self.local or self.remote or self.latched), now)
 
     def physical_input(self, now):
