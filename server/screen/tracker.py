@@ -461,7 +461,10 @@ class Uploader:
                                      headers={"Content-Type": "application/json"}, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                json.loads(r.read().decode())
+                result = json.loads(r.read().decode())
+            if (not isinstance(result, dict) or result.get("ok") is not True or
+                    result.get("spans") != len(spans) or result.get("legacy") != len(legacy)):
+                raise ValueError("server did not acknowledge the complete batch")
         except (OSError, ValueError, urllib.error.URLError) as e:
             reason = str(getattr(e, "reason", e))[:160]
             if reason != self.error:

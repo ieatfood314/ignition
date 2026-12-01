@@ -2,6 +2,9 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
+import json
+import threading
 
 from tests import _path  # noqa: F401
 from screen import core, tracker
@@ -233,6 +236,27 @@ class IdleWatchTest(unittest.TestCase):
         ])
         watch._all_awake()
         self.assertEqual(calls, ["normal"])
+
+
+class UploaderTest(unittest.TestCase):
+    setUp = RecorderTest.setUp
+    tearDown = RecorderTest.tearDown
+    run_for = RecorderTest.run_for
+
+    def test_unacknowledged_rows_stay_in_outbox(self):
+        self.r.set_focus("kitty", "", T)
+        self.run_for(T, 20)
+        uploader = tracker.Uploader(self.db, threading.RLock(), "desk-1", "desk", "http://example.invalid")
+        uploader.names.index = {}
+        for answer in ({}, {"ok": True, "spans": 0, "legacy": 0}, ["unexpected"]):
+            with patch.object(tracker.urllib.request, "urlopen") as request:
+                request.return_value.__enter__.return_value.read.return_value = json.dumps(answer).encode()
+                self.assertFalse(uploader.push(False))
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0], 1)
+        with patch.object(tracker.urllib.request, "urlopen") as request:
+            request.return_value.__enter__.return_value.read.return_value = b'{"ok":true,"spans":1,"legacy":0}'
+            self.assertTrue(uploader.push(False))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0], 0)
 
 
 class AgentProcessTest(unittest.TestCase):
