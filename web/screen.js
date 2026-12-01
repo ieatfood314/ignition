@@ -167,11 +167,10 @@ function renderScreen() {
 }
 
 function who(list, allSeconds) {
-  const shown = list.filter((x) => x.seconds > 0 || x.id === sc.device);
   const host = $("#sc-who");
-  if (shown.length < 2 && !sc.device) { host.innerHTML = ""; return; }
+  if (list.length < 2 && !sc.device) { host.innerHTML = ""; return; }
   host.innerHTML = `<button type="button" class="${sc.device ? "" : "on"}" data-dev="">All <b>${dur(allSeconds)}</b></button>` +
-    shown.map((x) => `<button type="button" class="${sc.device === x.id ? "on" : ""}" data-dev="${esc(x.id)}">${esc(x.name)} <b>${dur(x.seconds)}</b></button>`).join("");
+    list.map((x) => `<button type="button" class="${sc.device === x.id ? "on" : ""}" data-dev="${esc(x.id)}">${esc(x.name)} <b>${dur(x.seconds)}</b></button>`).join("");
 }
 $("#sc-who").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-dev]");
