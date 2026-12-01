@@ -16,6 +16,11 @@ import time
 EVENT = struct.Struct("@llHHi")
 
 
+def bitmap(text):
+    bits = struct.calcsize("@L") * 8
+    return sum(int(word, 16) << (i * bits) for i, word in enumerate(reversed(text.split())))
+
+
 def trusted_device(path, name):
     if "/virtual/" not in os.path.realpath(path):
         return True
@@ -40,6 +45,12 @@ def activity(data):
     return False
 
 
+def useful_device(events, keys):
+    """A power button or headphone jack alone cannot establish input coverage."""
+    return bool(events & ((1 << 2) | (1 << 3)) or
+                events & (1 << 1) and keys & ((1 << 30) | (1 << 272) | (1 << 304)))
+
+
 class PhysicalInput(threading.Thread):
     def __init__(self, callback, log=print):
         super().__init__(daemon=True, name="physical-input")
@@ -47,6 +58,7 @@ class PhysicalInput(threading.Thread):
         self.devices = {}
         self.available = False
         self.last_input = 0.0
+        self.reported = None
 
     def _refresh(self):
         paths = set()
@@ -55,8 +67,10 @@ class PhysicalInput(threading.Thread):
                 with open(path + "/device/name") as f:
                     name = f.read().strip()
                 with open(path + "/device/capabilities/ev") as f:
-                    events = int(f.read().replace(" ", ""), 16)
-                if not events & ((1 << 1) | (1 << 2) | (1 << 3)) or not trusted_device(path, name):
+                    events = bitmap(f.read())
+                with open(path + "/device/capabilities/key") as f:
+                    keys = bitmap(f.read())
+                if not useful_device(events, keys) or not trusted_device(path, name):
                     continue
                 node = "/dev/input/" + os.path.basename(path)
                 paths.add(node)
@@ -67,8 +81,9 @@ class PhysicalInput(threading.Thread):
         for node in set(self.devices) - paths:
             os.close(self.devices.pop(node))
         available = bool(self.devices)
-        if available != self.available:
-            self.available = available
+        self.available = available
+        if available != self.reported:
+            self.reported = available
             self.log("watching local input for human presence" if available else
                      "local input unavailable; agent sessions excluded (check /dev/input permissions)")
 

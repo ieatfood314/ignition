@@ -6,7 +6,7 @@ import unittest
 from tests import _path  # noqa: F401
 from screen import core, tracker
 from screen.tracker import Recorder
-from screen.physical_input import EVENT, activity, trusted_device
+from screen.physical_input import EVENT, activity, bitmap, trusted_device, useful_device
 
 T = 1_780_000_000.0  # an arbitrary moment
 
@@ -260,6 +260,16 @@ class AgentProcessTest(unittest.TestCase):
 
 
 class PhysicalInputTest(unittest.TestCase):
+    def test_sysfs_bitmap_words_keep_their_zero_padding(self):
+        import struct
+        self.assertEqual(bitmap("1 0"), 1 << (struct.calcsize("@L") * 8))
+
+    def test_power_button_alone_is_not_input_coverage(self):
+        self.assertFalse(useful_device(1 << 1, 1 << 116))
+        self.assertTrue(useful_device(1 << 1, 1 << 30))
+        self.assertTrue(useful_device(1 << 2, 0))
+        self.assertTrue(useful_device(1 << 3, 0))
+
     def test_virtual_agent_input_is_not_human(self):
         base = "/sys/devices/virtual/input/input1/event1"
         for name in ("ydotoold virtual device", "Deskflow", "unknown", "ContextScroll virtual: ydotoold virtual device"):
