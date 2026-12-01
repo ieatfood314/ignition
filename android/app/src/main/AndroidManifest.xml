@@ -77,6 +77,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Explicit automation evidence. Ordinary apps cannot exempt their usage/limits this way. -->
+        <receiver android:name=".ScreenMaintenanceReceiver" android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="ca.heeney.ignition.SCREEN_MAINTENANCE" /></intent-filter>
+        </receiver>
+
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

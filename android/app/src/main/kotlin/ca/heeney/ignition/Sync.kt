@@ -47,12 +47,14 @@ object Sync {
     }
 
     /** One sync round. Returns an error message, or null on success (or when sync is off). Blocking. */
-    fun run(context: Context): String? {
+    fun run(context: Context, awaitScreen: Boolean = false): String? {
         val (error, changed) = runWith(Store.get(context))
-        if (error == null) ScreenSync.kick(context)
+        // The usage journal is independent of burn/settings sync. A burn-sync failure must not prevent
+        // collecting it, and a JobService must remain alive until its screen upload has actually finished.
+        val screenError = if (awaitScreen) ScreenSync.run(context) else { ScreenSync.kick(context); null }
         if (changed) Reactor.update(context)
         if (changed || error != null) UiBus.changed()
-        return error
+        return error ?: screenError
     }
 
     /** The sync round itself, independent of Android so it can be unit-tested: (error, data changed). */
@@ -191,7 +193,7 @@ object Sync {
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            val error = Sync.run(applicationContext)
+            val error = Sync.run(applicationContext, awaitScreen = true)
             jobFinished(params, error != null)
         }.start()
         return true

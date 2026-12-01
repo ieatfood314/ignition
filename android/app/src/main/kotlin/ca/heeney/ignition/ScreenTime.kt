@@ -1,6 +1,7 @@
 package ca.heeney.ignition
 
 import android.app.AppOpsManager
+import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
@@ -10,6 +11,7 @@ import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Process
+import android.os.PowerManager
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,6 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.SecureRandom
+import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
@@ -37,12 +40,14 @@ object Collector {
     }
 
     private val wanted = setOf(
-        Ev.RESUMED, Ev.PAUSED, Ev.SCREEN_ON, Ev.SCREEN_OFF, Ev.KEYGUARD_HIDDEN, Ev.SHUTDOWN, Ev.STARTUP,
+        Ev.RESUMED, Ev.PAUSED, Ev.SCREEN_ON, Ev.SCREEN_OFF, Ev.KEYGUARD_SHOWN, Ev.KEYGUARD_HIDDEN,
+        Ev.USER_INTERACTION, Ev.SHUTDOWN, Ev.STARTUP,
     )
 
     fun read(ctx: Context, from: Long, to: Long): List<Event> {
         val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val events = usm.queryEvents(from, to) ?: return emptyList()
+        // null means unavailable (notably before the first credential unlock), NOT an empty settled day.
+        val events = usm.queryEvents(from, to) ?: throw IllegalStateException("Android usage log is unavailable; unlock the phone and retry")
         val out = ArrayList<Event>()
         val e = UsageEvents.Event()
         while (events.getNextEvent(e)) {
@@ -50,6 +55,21 @@ object Collector {
         }
         return out
     }
+
+    /** Include every installed HOME activity, including a launcher that was used before the default changed. */
+    fun launchers(ctx: Context): Set<String> = ctx.packageManager.queryIntentActivities(
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0,
+    ).map { it.activityInfo.packageName }.toSet()
+
+    /** Match the phone's normal screen timeout, not the much longer USB stay-awake setting. */
+    fun idleAfter(ctx: Context): Long = Settings.System.getLong(
+        ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, DEFAULT_LAUNCHER_IDLE_AFTER,
+    ).coerceIn(15_000L, DEFAULT_LAUNCHER_IDLE_AFTER)
+
+    fun journal(ctx: Context) = UsageJournal(File(ctx.applicationContext.filesDir, "usage-events.json"))
+
+    fun build(ctx: Context, events: List<Event>, now: Long): Built =
+        buildSpans(events, now, launchers(ctx), idleAfter(ctx))
 
     /** An app's proper name, and a first guess at what kind of thing it is. The server's own rules come first. */
     fun describe(ctx: Context, pkg: String): Pair<String, String> {
@@ -67,6 +87,68 @@ object Collector {
             else -> ""
         }
         return label to hint
+    }
+}
+
+/** Click/scroll timestamps only: never view contents, typed text, coordinates or key values. */
+object InteractionLog {
+    private val lock = Any()
+    private fun file(ctx: Context) = File(ctx.applicationContext.filesDir, "screen-interactions.tsv")
+
+    fun add(ctx: Context, pkg: String, at: Long = System.currentTimeMillis()) = synchronized(lock) {
+        val power = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val keyguard = ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (pkg.isEmpty() || !power.isInteractive || keyguard.isKeyguardLocked) return@synchronized
+        file(ctx).appendText("$at\t$pkg\n")
+    }
+
+    fun read(ctx: Context, from: Long, to: Long): List<Event> = synchronized(lock) {
+        val file = file(ctx)
+        if (!file.exists()) return@synchronized emptyList()
+        file.readLines().mapNotNull { line ->
+            val parts = line.split('\t')
+            val at = parts.firstOrNull()?.toLongOrNull()
+            if (parts.size == 2 && at != null && at >= from && at < to) Event(at, Ev.USER_INTERACTION, parts[1]) else null
+        }
+    }
+
+    fun prune(ctx: Context, before: Long) = synchronized(lock) {
+        val keep = read(ctx, before, Long.MAX_VALUE)
+        writeScreenFile(file(ctx), keep.joinToString("") { "${it.time}\t${it.pkg}\n" })
+    }
+}
+
+/** Explicit adb maintenance evidence; USB/charging/stayon alone cannot distinguish reading from automation. */
+object ScreenMaintenance {
+    private val lock = Any()
+    private fun journal(ctx: Context) = UsageJournal(File(ctx.applicationContext.filesDir, "screen-maintenance.json"))
+
+    fun mark(ctx: Context, source: String, active: Boolean, minutes: Int, now: Long = System.currentTimeMillis()) = synchronized(lock) {
+        val journal = journal(ctx)
+        if (active) {
+            val token = UUID.randomUUID().toString()
+            // Expiry is stored with the begin, so a failed/disconnected agent cannot suppress counting forever.
+            journal.add(listOf(Event(now, Ev.MAINTENANCE_BEGIN, token, source),
+                Event(now + minutes.coerceIn(1, 360) * 60_000L, Ev.MAINTENANCE_END, token, source)))
+        } else {
+            val events = journal.read()
+            val begins = events.filter { it.type == Ev.MAINTENANCE_BEGIN && it.cls == source && it.time <= now }
+            val ends = events.filter { it.type == Ev.MAINTENANCE_END }.groupBy { it.pkg }
+            journal.add(begins.filter { b -> ends[b.pkg].orEmpty().minOfOrNull { it.time }?.let { it > now } != false }
+                .map { Event(now, Ev.MAINTENANCE_END, it.pkg, source) })
+        }
+    }
+
+    fun read(ctx: Context): List<Event> = synchronized(lock) { journal(ctx).read() }
+}
+
+/** Shell-only marker, gated by the signature/development DUMP permission in the manifest. */
+class ScreenMaintenanceReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != "ca.heeney.ignition.SCREEN_MAINTENANCE") return
+        val source = (intent.getStringExtra("source") ?: "adb").take(80)
+        ScreenMaintenance.mark(ctx.applicationContext, source, intent.getBooleanExtra("active", true), intent.getIntExtra("minutes", 30))
+        ScreenSync.kick(ctx.applicationContext, force = true)
     }
 }
 
@@ -104,19 +186,19 @@ object SiteLog {
             val f = file(ctx)
             val tmp = File(f.path + ".tmp")
             tmp.writeText(keep.sortedBy { it.time }.joinToString("") { "${it.time}\t${it.pkg}\t${it.site}\n" })
-            tmp.renameTo(f)
+            check(tmp.renameTo(f)) { "Couldn't save site history" }
         }
     }
 }
 
 /** Sends the phone's spans to the server. Sending the same thing twice is harmless: spans are keyed by their start. */
 object ScreenSync {
-    private const val CHUNK = 4000
-    /** 2: an app that opens behind a dark screen doesn't count until the screen comes on. */
-    private const val RULES = 2
+    /** 3: lock boundaries and launcher-only idle detection; never globally cap reading/media sessions. */
+    private const val RULES = 3
     /** Spans go at most this often; limits are fetched with them. */
     private const val EVERY = 5 * 60_000L
     private val lock = Any()
+    private fun pendingFile(ctx: Context) = File(ctx.applicationContext.filesDir, "screen-upload.json")
 
     fun prefs(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences("screen", Context.MODE_PRIVATE)
 
@@ -132,7 +214,11 @@ object ScreenSync {
         val url = Store.get(ctx).let { synchronized(it) { it.serverUrl } }
         if (url.isEmpty()) return null
         val error = runCatching { push(ctx, url) }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
-        prefs(ctx).edit().putLong("last_ingest", System.currentTimeMillis()).putString("last_error", error ?: "").apply()
+        prefs(ctx).edit().apply {
+            putLong("last_attempt", System.currentTimeMillis())
+            if (error == null) putLong("last_ingest", System.currentTimeMillis())
+            putString("last_error", error ?: "")
+        }.apply()
         LimitStore.fetch(ctx)
         // Even when this phone's own time didn't go, so the widget shows what ignition shows.
         Today.send(ctx, url)
@@ -152,14 +238,13 @@ object ScreenSync {
         val devs = Http.get("$url/api/devices").optJSONArray("devices") ?: JSONArray()
         val known = (0 until devs.length()).map { devs.getJSONObject(it) }
             .filter { it.optString("platform").startsWith("Android") && it.optString("id").startsWith("$slug-") }
-            .maxByOrNull { it.optLong("last_seen") }?.optString("id")
+            .maxByOrNull { it.optLong("last_seen") }
         val edit = p.edit()
         if (known != null) {
-            // The server already has this phone's past, with the sites lightcurve saw: send only what's new,
-            // rather than rebuilding (and replacing) it from a log that never noted a site.
-            edit.putInt("rules", RULES).putLong("checkpoint", System.currentTimeMillis())
+            // Preserve lightcurve's old sites, but don't skip the offline days since it last sent anything.
+            edit.putInt("rules", RULES).putLong("checkpoint", known.optLong("synced_to"))
         }
-        val id = known ?: (slug + "-" + ByteArray(4).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) })
+        val id = known?.optString("id") ?: (slug + "-" + ByteArray(4).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) })
         edit.putString("device_id", id).apply()
         return id
     }
@@ -171,15 +256,33 @@ object ScreenSync {
     private fun push(ctx: Context, url: String) {
         if (!Collector.hasAccess(ctx)) throw IllegalStateException("Usage access is off")
         val p = prefs(ctx)
+        val file = pendingFile(ctx)
+        if (file.exists()) {
+            val pending = JSONObject(file.readText())
+            check(pending.getString("url") == url) { "An earlier screen upload is pending for a different server" }
+            val replaced = pending.getJSONArray("bodies").optJSONObject(0)?.has("replace_from") == true
+            finish(ctx, pending)
+            // Don't perform an unrelated upsert in the same run as an old replacement retry.
+            if (replaced) return
+        }
         val id = deviceId(ctx, url)
         val now = System.currentTimeMillis()
-        // When the counting rules change, everything the phone still remembers is rebuilt and replaces the server's copy.
         val redo = p.getInt("rules", 0) < RULES
         val checkpoint = p.getLong("checkpoint", 0)
         val from = if (checkpoint > 0 && !redo) checkpoint else now - Collector.FIRST_REACH
-        val built = buildSpans(Collector.read(ctx, from, now), now)
-        SiteLog.prune(ctx, now - Collector.FIRST_REACH - 2 * 24 * 3600 * 1000L)
-        val spans = splitBySite(built.spans, SiteLog.since(ctx, from))
+        // Query before the checkpoint too: vendor persistence can lag, and adoption can be mid-session.
+        // Save evidence before uploading so a retry can outlive Android's short retention period.
+        val readFrom = minOf(from, now - Collector.FIRST_REACH)
+        val fresh = Collector.read(ctx, readFrom, now)
+        if (fresh.isEmpty()) throw IllegalStateException("Android usage log returned no events; screen history was left unchanged")
+        val evidence = Collector.journal(ctx).add(fresh + InteractionLog.read(ctx, readFrom, now) + ScreenMaintenance.read(ctx))
+        // A safe migration needs a known reset in the retained evidence. Refuse to claim completion (or
+        // change server history) when there is none; a later lock provides one without guessing.
+        val replaceFrom = if (redo) screenReplacementFrom(evidence, from)
+            ?: throw IllegalStateException("No screen/lock boundary in retained usage; screen history was left unchanged") else null
+        val rebuildFrom = replaceFrom ?: from
+        val built = Collector.build(ctx, evidence, now)
+        val spans = splitBySite(built.spans, SiteLog.since(ctx, readFrom)).filter { it.end > rebuildFrom }
 
         val names = JSONObject()
         for (pkg in spans.map { it.pkg }.toSet()) {
@@ -192,23 +295,34 @@ object ScreenSync {
             .put("id", id).put("name", name(ctx)).put("kind", if (tablet) "tablet" else "phone")
             .put("platform", "Android " + Build.VERSION.RELEASE).put("version", "ignition $version")
 
-        val chunks = spans.chunked(CHUNK).ifEmpty { listOf(emptyList()) }
-        for ((i, chunk) in chunks.withIndex()) {
-            val final = i == chunks.lastIndex
-            val body = JSONObject().put("device", device)
-                .put("spans", JSONArray().also { arr ->
-                    for (s in chunk) arr.put(JSONArray().put(s.start).put(s.end).put(s.pkg).put(s.site))
-                })
-                .put("complete", final)
-                .put("active", built.active)
-            if (final) body.put("pickups", JSONArray(built.pickups)).put("names", names)
-            if (redo && i == 0 && spans.isNotEmpty()) body.put("replace_from", from)
-            Http.send("POST", "$url/api/ingest", body.toString())
+        val bodies = screenUploadBodies(device, built, spans, names, replaceFrom)
+        val pending = JSONObject().put("url", url).put("bodies", JSONArray(bodies)).put("next", 0)
+            .put("checkpoint", built.checkpoint ?: checkpoint)
+            .put("rules", if (!redo || replaceFrom != null) RULES else p.getInt("rules", 0))
+        writeScreenFile(file, pending.toString())
+        finish(ctx, pending)
+    }
+
+    private fun finish(ctx: Context, pending: JSONObject) {
+        val file = pendingFile(ctx)
+        sendScreenUpload(pending, { writeScreenFile(file, it.toString()) }) { url, body ->
+            val sent = JSONObject(body)
+            val response = JSONObject(Http.send("POST", "$url/api/ingest", body))
+            check(response.optBoolean("ok")) { "Server did not acknowledge the screen upload" }
+            check(response.optInt("spans", -1) == sent.getJSONArray("spans").length()) {
+                "Server rejected some screen spans; retained evidence and checkpoint were left unchanged"
+            }
+            check(response.optInt("pickups", -1) == (sent.optJSONArray("pickups")?.length() ?: 0)) {
+                "Server rejected some pickups; retained evidence and checkpoint were left unchanged"
+            }
         }
-        p.edit().apply {
-            built.checkpoint?.let { putLong("checkpoint", it) }
-            putInt("rules", RULES)
-        }.apply()
+        check(prefs(ctx).edit().putLong("checkpoint", pending.getLong("checkpoint"))
+            .putInt("rules", pending.getInt("rules")).commit()) { "Couldn't save screen upload checkpoint" }
+        check(file.delete()) { "Couldn't remove acknowledged screen upload" }
+        val pruneBefore = minOf(pending.getLong("checkpoint"), System.currentTimeMillis() - Collector.FIRST_REACH - 2 * 86_400_000L)
+        Collector.journal(ctx).prune(pruneBefore)
+        SiteLog.prune(ctx, pruneBefore)
+        InteractionLog.prune(ctx, pruneBefore)
     }
 }
 
@@ -294,7 +408,8 @@ object LimitStore {
         if (!Collector.hasAccess(ctx)) return emptyList()
         val from = now - HORIZON
         // From an hour earlier, so an app that was already open when the horizon begins is still seen.
-        val built = buildSpans(Collector.read(ctx, from - 3600_000L, now), now)
+        val events = Collector.read(ctx, from - 3600_000L, now) + InteractionLog.read(ctx, from - 3600_000L, now) + ScreenMaintenance.read(ctx)
+        val built = Collector.build(ctx, events, now)
         own = splitBySite(built.spans, SiteLog.since(ctx, from - 3600_000L)).filter { it.end > from }
         ownAt = now
         return own

@@ -55,6 +55,8 @@ class BlockerService : AccessibilityService() {
     private val lookSite = Runnable { pendingSite?.let { noteSite(it) }; pendingSite = null }
     private var pendingGuard: String? = null
     private val lookGuard = Runnable { pendingGuard?.let { guardCheck(it) }; pendingGuard = null }
+    private var interactionPkg = ""
+    private var interactionAt = 0L
 
     override fun onServiceConnected() {
         instance = this
@@ -78,6 +80,21 @@ class BlockerService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val type = event.eventType
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ||
+            type == AccessibilityEvent.TYPE_VIEW_SCROLLED || type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START
+        ) {
+            // Record only package and time. Content/window changes also come from clocks, animations and
+            // media, so those must never renew an idle launcher. One sample a second is enough for its timer.
+            val pkg = event.packageName?.toString() ?: front
+            val now = System.currentTimeMillis()
+            if (pkg.isNotEmpty() && (pkg != interactionPkg || now - interactionAt >= 1_000)) {
+                interactionPkg = pkg
+                interactionAt = now
+                val app = applicationContext
+                worker.post { InteractionLog.add(app, pkg, now) }
+            }
+            return
+        }
         if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // Windows came, went or swapped focus: a quick swipe between apps comes only as this.
             lookIn(100)

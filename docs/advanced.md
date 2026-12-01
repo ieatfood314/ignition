@@ -180,7 +180,12 @@ sends only their names and current categories, preserves manual assignments, and
 the UI. Custom categories also work as limit targets. Days run from 04:00 to 04:00.
 
 - **Phones** read Android's usage log (it needs *usage access*) and send it every few minutes; the blocker
-  notes which site each browser shows. Nothing is sent without a server.
+  notes which site each browser shows. Raw usage evidence and pending uploads are saved on the phone, so
+  a network failure or interrupted background job does not discard them. A home screen left unlocked stops
+  counting after the normal display timeout (at most two minutes); click/scroll timestamps renew it without
+  keeping screen contents. Reading and video in other apps are not cut off by a blanket inactivity timer.
+  Lock-screen time never counts. Counting-rule updates rebuild only history after a real boundary Android
+  still retains and replace it in one acknowledged request. Nothing is sent without a server.
 - **KDE Plasma computers** run `ignition-tracker`, a user service with a small KWin script that says which
   window has focus. It keeps the window's class and, for browsers, the site at the end of the title, never the
   title itself. It stores spans locally first, so nothing is lost while the server is out of reach. It stops for
