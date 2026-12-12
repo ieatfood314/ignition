@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  * The phone's half of the lockout (the enforcer does computers). One accessibility service does it all:
  *
  * - Whenever a limit is closed, including one that applies only while burning, it stands in front of
- *   what that limit covers with ignition's Limits page.
+ *   what that limit covers with ignition's Rules page.
  * - Opening an app chosen under App nudges posts a dismissible notification with things to do instead.
  * - It notes which site each browser shows (the domain only), so screen time and limits can tell sites apart.
  * - While limits are on, or a burn is, it stands in front of the pages that would switch it off: ignition's
@@ -173,7 +173,7 @@ class BlockerService : AccessibilityService() {
             if (LimitStore.get(this).limits.isEmpty() && !burning() && !nudgesConfigured()) return
             val pkg = foregroundPackage() ?: return
             if (pkg == front || pkg == "com.android.systemui" || pkg in keyboards) return
-            // Just covered: the Limits page is still on its way, give it a moment before covering again.
+            // Just covered: the Rules page is still on its way, give it a moment before covering again.
             if (pkg == lastCovered && SystemClock.uptimeMillis() - lastClosedAt < 1_000) return
             takeFront(pkg)
         } finally {
@@ -260,7 +260,7 @@ class BlockerService : AccessibilityService() {
     }
 
     /**
-     * Stands in front of a closed app with the Limits page, which says why and how to unlock it. Not home
+     * Stands in front of a closed app with the Rules page, which says why and how to unlock it. Not home
      * first: a video sent home goes on playing in a little window. Covering it stops it.
      */
     private fun closed(limit: Limit, pkg: String) {
@@ -269,7 +269,7 @@ class BlockerService : AccessibilityService() {
         // closed for whatever tab it opens on next.
         showing.remove(pkg)
         startActivity(
-            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, "limits")
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, "rules")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
         )
         // Swiping back and forth covers it again each time; one toast is enough for that.

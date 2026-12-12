@@ -161,8 +161,8 @@ function setIgnite(s, quiet) {
   state.stopping = false;
   renderIgnite();
   if (state.page === "settings") paintSummaries(); // the goal gauges and the board follow the burns
-  if (["settings", "limits"].includes(state.page) && !!was.block_locked !== !!s.block_locked) fillEndEarly();
-  if (state.page === "limits" && was.phase !== s.phase) loadLimits();
+  if (["settings", "rules"].includes(state.page) && !!was.block_locked !== !!s.block_locked) fillEndEarly();
+  if (state.page === "rules" && was.phase !== s.phase) loadLimits();
 }
 
 async function loadIgnite() {
@@ -562,7 +562,7 @@ async function loadSettings() {
     const s = await api("GET", "/api/settings");
     state.settings = s;
     renderIgnite();
-    if (state.page === "stats") renderStats(); // the goal line
+    if (burnView()) renderStats(); // the goal line
     if (!settingsDoc) fillSettings(s);
     // Changed on another device while Settings is open: show it, unless you're typing here.
     const typing = document.activeElement?.matches("#page-settings input, #page-settings textarea, #end-early");
@@ -736,6 +736,43 @@ let nudgeApps = [];
 let nudgePrograms = [];
 let nudgeInstalledApps = null;
 const nudgeAppDialog = $("#nudge-app-dialog");
+const nudgeDialog = $("#nudge-dialog");
+
+const nudgeConfigured = () => nudgeApps.length + nudgePrograms.length > 0 || readNudges().things.length > 0;
+
+function paintNudgeRule() {
+  const targets = nudgeApps.length + nudgePrograms.length;
+  const things = readNudges().things.length;
+  $("#nudge-rule").hidden = !nudgeConfigured();
+  $("#nudge-rule-state").textContent = targets ? "On" : "Off";
+  $("#nudge-rule-summary").textContent = targets
+    ? `${plural(targets, "target")} · ${plural(things, "thing")} to do instead`
+    : things ? "No apps or programs chosen" : "";
+  $("#nudge-edit").setAttribute("aria-label", `App nudges, ${targets ? "on" : "off"}. Edit`);
+  if ($("#lim-empty").textContent.startsWith("No rules yet")) {
+    $("#lim-empty").hidden = nudgeConfigured() || $("#lim-list").childElementCount > 0;
+  }
+}
+
+async function openNudgeEditor() {
+  if (!settingsDoc) await openSettings();
+  if (state.page !== "rules") return;
+  if (NATIVE) loadAppInfo();
+  if (!nudgeDialog.open) nudgeDialog.showModal();
+}
+
+function goNudgeEditor() {
+  if (location.hash === "#rules/nudge") openNudgeEditor();
+  else location.hash = "rules/nudge";
+}
+
+$("#nudge-edit").onclick = goNudgeEditor;
+$("#nudge-close").onclick = () => nudgeDialog.close();
+nudgeDialog.addEventListener("input", (e) => { if (!e.target.closest("#nudge-app-search")) edited(); });
+nudgeDialog.addEventListener("close", () => {
+  flushSettings();
+  if (location.hash === "#rules/nudge") history.replaceState(null, "", "#rules");
+});
 
 function nudgeThingRow(value) {
   const li = document.createElement("li");
@@ -760,6 +797,7 @@ function fillNudges(n) {
   renderNudgeApps();
   renderNudgePrograms();
   $("#nudge-things").replaceChildren(...(n.things || []).map(nudgeThingRow));
+  paintNudgeRule();
 }
 
 function readNudges() {
@@ -989,13 +1027,6 @@ function paintSummaries() {
     tile("window", "Off", "Nudges you to start a burn when you get home");
   }
 
-  const nudges = f.nudges;
-  const nudgeTargets = nudges.apps.length + nudges.programs.length;
-  const nudgeSetup = nudges.apps.length > 0 && appInfo && (!appInfo.blocker.enabled || !appInfo.notifications.granted);
-  pill("nudges", nudgeSetup ? "Setup" : nudgeTargets ? "On" : "Off", nudgeSetup ? "warn" : nudgeTargets ? "on" : "off");
-  tile("nudges", nudgeTargets ? plural(nudgeTargets, "app") : "Off",
-    nudgeTargets ? `${plural(nudges.things.length, "thing")} to do instead` : "A gentle nudge when you open a chosen app");
-
   if (appInfo) {
     const bl = appInfo.blocker.enabled;
     lamp("blocker", bl ? "on" : "warn");
@@ -1220,7 +1251,7 @@ function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveSettings, 600);
 }
-function edited() { paintSummaries(); scheduleSave(); }
+function edited() { paintNudgeRule(); paintSummaries(); scheduleSave(); }
 
 async function saveSettings() {
   clearTimeout(saveTimer);
@@ -1308,7 +1339,7 @@ state.range = ["week", "month", "year", "all"].includes(ls.getItem("ignition.ran
 async function loadBurns() {
   try {
     burnsData = await api("GET", "/api/burns");
-    if (state.page === "stats") renderStats();
+    if (burnView()) renderStats();
   } catch (e) { console.error(e); }
 }
 
@@ -1512,7 +1543,7 @@ $("#st-more").onclick = () => { logShown += 30; renderStats(); };
 let statsWidth = 0;
 window.addEventListener("resize", () => {
   const w = $("#st-bars").clientWidth;
-  if (state.page === "stats" && w !== statsWidth) { statsWidth = w; renderStats(); }
+  if (burnView() && w !== statsWidth) { statsWidth = w; renderStats(); }
 });
 
 /* ---- tooltip: hover on a computer, tap on a phone */
@@ -1559,7 +1590,8 @@ window.addEventListener("scroll", hideTip, { passive: true });
 
 /* ---------------- routing & lifecycle ---------------- */
 
-const TABS = ["ignite", "screen", "limits", "stats"];
+const TABS = ["ignite", "screen", "rules"];
+const burnView = () => state.page === "screen" && state.screenView === "burns";
 
 /** The little bar under (or over, on a phone) the open tab, sliding across when you switch. */
 function moveTabInd() {
@@ -1572,14 +1604,21 @@ function moveTabInd() {
 window.addEventListener("resize", moveTabInd);
 if (document.fonts) document.fonts.ready.then(moveTabInd);
 
-// Ignite is home: the app opens on the button, and Stats sits behind it. Settings is a page of its
-// own (#settings/<section>) that goes back to whichever tab you came from.
+// Ignite is home. Burn stats live under Screen; limits, burn blocks and app nudges under Rules.
+// Old links still land on the matching view so notifications and widgets keep working.
 function route() {
-  const [hash] = location.hash.slice(1).split("/");
+  let [hash, sub] = location.hash.slice(1).split("/");
+  if (hash === "stats") { hash = "screen"; sub = "burns"; }
+  if (hash === "limits") hash = "rules";
+  if (hash === "settings" && sub === "nudges") { hash = "rules"; sub = "nudge"; }
   const page = [...TABS, "settings"].includes(hash) ? hash : "ignite";
   const was = state.page;
   state.page = page;
-  if (TABS.includes(page)) state.lastTab = page;
+  state.screenView = page === "screen" && sub === "burns" ? "burns" : "time";
+  if (["stats", "limits"].includes(location.hash.slice(1).split("/")[0]) || location.hash.startsWith("#settings/nudges")) {
+    history.replaceState(null, "", `#${hash}${sub ? `/${sub}` : ""}`);
+  }
+  if (TABS.includes(page)) state.lastTab = burnView() ? "screen/burns" : page;
   hideTip();
   $$(".page").forEach((p) => { p.hidden = p.id !== `page-${page}`; });
   $$(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === page));
@@ -1602,15 +1641,28 @@ function route() {
     if (was !== "settings" || !settingsDoc) openSettings().then(() => { if (state.page === "settings") goSettings(settingsSub()); });
     goSettings(settingsSub());
   }
-  if (page === "stats") { renderStats(); loadBurns(); }
-  if (window.screenPage && (was !== page || page === "settings")) window.screenPage(page);
+  if (page === "screen") {
+    $$("#screen-mode [data-screen-view]").forEach((a) => {
+      const on = a.dataset.screenView === state.screenView;
+      a.classList.toggle("on", on);
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    $("#screen-time-view").hidden = burnView();
+    $("#burn-stats-view").hidden = !burnView();
+    if (burnView()) { renderStats(); loadBurns(); }
+  }
+  if (page === "rules") {
+    if (NATIVE) loadAppInfo();
+    if (sub === "nudge") openNudgeEditor();
+  }
+  if (window.screenPage && (was !== page || page === "settings" || page === "screen")) window.screenPage(page);
 }
 
 // Hooks for the Android app.
 window.ignitionRefresh = () => {
   loadIgnite(); loadSettings();
-  if (state.page === "settings" && NATIVE) loadAppInfo();
-  if (state.page === "stats") loadBurns();
+  if (["settings", "rules"].includes(state.page) && NATIVE) loadAppInfo();
+  if (burnView()) loadBurns();
   if (window.screenRefresh) window.screenRefresh();
 };
 window.ignitionBack = () => {
@@ -1633,7 +1685,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { flushSettings(); return; }
   loadIgnite(); loadSettings();
-  if (state.page === "stats") loadBurns();
+  if (burnView()) loadBurns();
   if (window.screenRefresh) window.screenRefresh();
 });
 
@@ -1641,7 +1693,7 @@ route();
 loadIgnite();
 loadSettings();
 setInterval(() => { if (!document.hidden) loadIgnite(); }, 5000);
-setInterval(() => { if (!document.hidden && state.page === "stats") loadBurns(); }, 30000);
+setInterval(() => { if (!document.hidden && burnView()) loadBurns(); }, 30000);
 // The clock ticks just after each whole second of the server's time, which is when the readout's digits
 // change; a free-running 1 s interval drifts across that edge and shows a second twice, then skips one.
 (function tick() {

@@ -1,5 +1,5 @@
 "use strict";
-/* Screen time and limits (what lightcurve was): the Screen and Limits tabs, the Devices settings page and
+/* Screen time, burn stats and rules: the Screen and Rules tabs, the Devices settings page and
    the screen-time line on Ignite. Runs after app.js and uses its helpers ($, api, esc, toast, state, ...).
    Days run 04:00 to 04:00, as the server counts them. */
 
@@ -127,7 +127,7 @@ async function loadLimits() {
   } catch (e) {
     lim.error = e.message;
   }
-  if (state.page === "limits") renderLimits();
+  if (state.page === "rules") renderLimits();
   paintLimitsTab();
 }
 
@@ -611,7 +611,7 @@ for (const el of [$("#sc-chart")]) {
   el.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
 }
 
-/* ---- the Limits tab ---- */
+/* ---- limits and burn blocks on the Rules tab ---- */
 
 const RULE_KINDS = { day: "Time per day", every: "Time per X hours", block: "Blocked hours", burn: "Blocked while burning" };
 const RULE_DEFAULTS = {
@@ -650,8 +650,8 @@ function limitStatus(item) {
 
 function paintLimitsTab() {
   const n = lim.data ? lim.data.limits.filter((i) => i.state.blocked && !(i.unlock || {}).open_until).length : 0;
-  $("#tab-limits-label").textContent = "Limits";
-  $(`.tabs a[data-tab="limits"]`).classList.toggle("closed", n > 0);
+  $("#tab-rules-label").textContent = "Rules";
+  $(`.tabs a[data-tab="rules"]`).classList.toggle("closed", n > 0);
 }
 
 let unlockTimer = 0;
@@ -661,7 +661,7 @@ function renderLimits() {
   if (!L) {
     $("#lim-list").innerHTML = "";
     $("#lim-settings").hidden = true;
-    $("#lim-new").hidden = true;
+    $("#lim-new").hidden = false;
     $("#lim-empty").hidden = false;
     $("#lim-empty").textContent = lim.error ? "Limits need the server" : "Loading";
     return;
@@ -669,8 +669,8 @@ function renderLimits() {
   $("#lim-new").hidden = false;
   const burning = L.burn && L.burn.phase === "burning";
   $("#lim-burn").hidden = !burning || !L.limits.some((i) => i.limit.unlock);
-  $("#lim-empty").hidden = L.limits.length > 0;
-  $("#lim-empty").textContent = "No limits yet";
+  $("#lim-empty").hidden = L.limits.length > 0 || nudgeConfigured();
+  $("#lim-empty").textContent = "No rules yet. Use New to add one.";
   const now = Date.now();
   $("#lim-list").innerHTML = L.limits.map((item, i) => {
     const st = limitStatus(item), l = item.limit;
@@ -692,7 +692,7 @@ function renderLimits() {
   renderLimitSettings(L);
   // Tick the waits down, and redraw when one is ready.
   const waits = L.limits.map((i) => (i.unlock || {}).pending).filter(Boolean);
-  if (waits.length) unlockTimer = setTimeout(() => { if (state.page === "limits") renderLimits(); }, 1000);
+  if (waits.length) unlockTimer = setTimeout(() => { if (state.page === "rules") renderLimits(); }, 1000);
 }
 
 function unlockArea(item, i, burning, now) {
@@ -809,12 +809,12 @@ function newRule(kind) {
   return ["day", "block"].includes(kind) ? { kind, ...RULE_DEFAULTS[kind], days: [...ALL_DAYS] } : { kind, ...RULE_DEFAULTS[kind] };
 }
 
-async function openLimit(item) {
+async function openLimit(item, kind = "block") {
   editing = item;
   // The limit in force, not a change that's waiting: a save is measured against it.
-  draft = item ? JSON.parse(JSON.stringify(item.limit)) : { targets: [], labels: {}, name: "", rules: [newRule("block")], unlock: { ...DEFAULT_UNLOCK } };
+  draft = item ? JSON.parse(JSON.stringify(item.limit)) : { targets: [], labels: {}, name: kind === "burn" ? "Burn block" : "", rules: [newRule(kind)], unlock: { ...DEFAULT_UNLOCK } };
   draft.labels = draft.labels || {};
-  $("#lim-title").textContent = item ? item.label : "New limit";
+  $("#lim-title").textContent = item ? item.label : kind === "burn" ? "New burn block" : "New limit";
   $("#lim-name").value = draft.name || "";
   $("#lim-msg").textContent = item && item.pending_at ? (item.deleting ? `Will be deleted at ${whenText(item.pending_at)}` : `A change takes effect at ${whenText(item.pending_at)}. Saving replaces it.`) : "";
   $("#lim-msg").classList.remove("error");
@@ -1035,7 +1035,14 @@ function drawActions() {
   const keep = $("#lim-keep");
   if (keep) keep.onclick = async () => { await api("POST", `/api/limits/${encodeURIComponent(editing.limit.id)}/cancel`, {}); limitDone(); };
 }
-$("#lim-new").onclick = () => openLimit(null);
+const ruleKindDialog = $("#rule-kind-dialog");
+$("#lim-new").onclick = () => ruleKindDialog.showModal();
+$$("[data-new-rule]").forEach((b) => b.onclick = () => {
+  const kind = b.dataset.newRule;
+  ruleKindDialog.close();
+  if (kind === "nudge") goNudgeEditor();
+  else openLimit(null, kind === "burn" ? "burn" : "block");
+});
 
 /* ---- devices (settings) ---- */
 const DEV_KINDS = ["desktop", "laptop", "phone", "tablet"];
@@ -1087,7 +1094,7 @@ $("#devices").addEventListener("change", async (e) => {
 /* ---- hooks into app.js ---- */
 window.screenPage = (page) => {
   if (page === "screen") { renderScreen(); loadScreen(); }
-  if (page === "limits") { renderLimits(); loadLimits(); if (NATIVE) loadAppInfo(); }
+  if (page === "rules") { renderLimits(); loadLimits(); }
   if (page === "settings") loadDevices();
 };
 window.screenRefresh = () => {
@@ -1105,7 +1112,7 @@ window.addEventListener("resize", () => {
 setInterval(() => {
   if (document.hidden) return;
   loadToday();
-  if (state.page === "limits") loadLimits();
+  if (state.page === "rules") loadLimits();
 }, 60000);
 setInterval(() => { if (!document.hidden && state.page === "screen" && sc.date === (sc.day || {}).today && sc.view === "day") loadScreen("day"); }, 120000);
 loadToday();

@@ -210,7 +210,7 @@ Each device keeps the limits itself:
   Wine/Proton (an `.exe`) or with a Steam app id.
 - **Phone:** fetches the limits, with the apps and sites each covers and other devices' recent time on it,
   and evaluates them against its own usage log, so they hold offline too. A closed app or site brings up
-  the Limits page. While limits are on (and the setting *Lock ignition's settings on the phone* is), or a burn
+  the Rules page. While limits are on (and the setting *Lock ignition's settings on the phone* is), or a burn
   is, the blocker sends you home from ignition's App info, its accessibility and usage-access pages, the
   uninstall dialog and the Date & time page. That lock lifts by itself if the server hasn't been heard from in
   three days.
@@ -264,7 +264,7 @@ a plain monospace otherwise. Plasma loads updated widgets when it restarts:
 - **Launch window:** a nudge, not a lock. Pick a daily stretch (say weekday afternoons). If you've been home
   a while and haven't started anything, it asks whether you want to light a T-minus. The phone recognises
   home from its Wi-Fi, with no location permission, and nothing leaves the device.
-- **App nudges:** choose Android apps or desktop program names under Settings → App nudges and list things to
+- **App nudges:** choose Android apps or desktop program names under Rules → New → App nudge and list things to
   do instead. Opening one posts a dismissible notification with that list; it doesn't cover, close or pause it.
   Android uses the same accessibility service as the blocker and needs notification permission. Each computer's
   enforcer notices a program's first process starting (focusing an already-running program doesn't count) and
@@ -325,7 +325,7 @@ The server's screen-time and limit rules have their own tests: `python3 -m unitt
 
 `GET /api/ignite`, `POST /api/ignite` (`minutes`,
 `delay`), `POST /api/ignite/{stop,scrub,now,extend,skip}`, `GET/PUT /api/settings` (goals, schedules,
-launch_window, nudges, end_early_over), `GET /api/stats`, `GET /api/burns` (every burn, for the Stats page), `POST /api/sync`, `GET /api/ping`,
+launch_window, nudges, end_early_over), `GET /api/stats`, `GET /api/burns` (every burn, for Screen → Burns), `POST /api/sync`, `GET /api/ping`,
 `POST /api/enforcer/heartbeat`.
 
 Screen time: `POST /api/ingest` (a device's spans), `GET /api/day` (`date`, `device`), `GET /api/range`

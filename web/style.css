@@ -340,13 +340,13 @@ h1 { font-size: 32px; font-weight: 600; letter-spacing: -.03em; margin: 0; white
 
 /* ---------- chips and number inputs ---------- */
 .chips, .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.chips button, .seg button {
+.chips button, .seg button, .seg a {
   background: rgba(0, 0, 0, .6); border: 1px solid var(--line-2); border-radius: 8px;
-  padding: 7px 12px; font-size: 13.5px; color: var(--muted); transition: color .2s, border-color .2s, background .2s, transform .3s var(--spring);
+  padding: 7px 12px; font-size: 13.5px; color: var(--muted); text-decoration: none; transition: color .2s, border-color .2s, background .2s, transform .3s var(--spring);
 }
-.chips button:hover, .seg button:hover { color: var(--text); }
-.chips button:active, .seg button:active { transform: scale(.94); }
-.chips button.on, .seg button.on { color: var(--text); border-color: var(--accent); background: var(--accent-dim); }
+.chips button:hover, .seg button:hover, .seg a:hover { color: var(--text); }
+.chips button:active, .seg button:active, .seg a:active { transform: scale(.94); }
+.chips button.on, .seg button.on, .seg a.on { color: var(--text); border-color: var(--accent); background: var(--accent-dim); }
 .chips input {
   background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px;
   padding: 7px 10px; font-size: 14px; min-width: 0;
@@ -761,15 +761,28 @@ input[type="time"] { color-scheme: dark; font-family: var(--mono); font-size: 14
 .thing .bar i { display: block; height: 100%; border-radius: 3px; }
 .thing .time { text-align: right; font: 12.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .tag-blocked { margin-left: 8px; padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(226, 58, 41, .5); color: var(--accent); font: 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; flex: none; }
-.thing-sheet h2, .limit-sheet h2 { margin: 0 0 4px; font-size: 26px; font-weight: 500; letter-spacing: -.03em; }
-.thing-sheet h2:focus, .limit-sheet h2:focus { outline: none; }
+.thing-sheet h2, .limit-sheet h2, .nudge-sheet h2, .rule-kind-sheet h2 { margin: 0 0 4px; font-size: 26px; font-weight: 500; letter-spacing: -.03em; }
+.thing-sheet h2:focus, .limit-sheet h2:focus, .nudge-sheet h2:focus, .rule-kind-sheet h2:focus { outline: none; }
+.nudge-sheet { max-height: 88dvh; overflow-y: auto; }
+.rule-kind-sheet { width: min(460px, calc(100vw - 32px)); }
+.rule-kind-list { display: grid; margin-top: 16px; }
+.rule-kind {
+  display: grid; gap: 5px; padding: 17px 3px; text-align: left;
+  background: none; color: var(--text); border: 0; border-bottom: 1px solid var(--line);
+}
+.rule-kind:first-child { border-top: 1px solid var(--line); }
+.rule-kind b { font-size: 20px; font-weight: 500; letter-spacing: -.02em; }
+.rule-kind span { color: var(--muted); font-size: 13.5px; }
+.rule-kind:hover b { color: var(--accent-hi); }
 .sheet h3 { display: flex; align-items: center; gap: 12px; margin: 22px 0 10px; font: 400 10.5px var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--faint); }
 .sheet h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line-2), transparent); }
 .chips.cats button { display: inline-flex; align-items: center; }
 #thing-edit-cats { margin-top: 12px; }
 #page-screen .page-head { gap: 8px; }
+.screen-mode { flex-wrap: nowrap; }
+.screen-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 0 18px; }
 .page-head .sc-categories { margin-left: auto; align-self: center; }
-.page-head .sc-categories + .range { margin-left: 0; }
+.burn-tools { display: flex; justify-content: flex-end; margin: -4px 0 20px; }
 .category-sheet { overflow-y: auto; }
 .category-list { list-style: none; display: grid; gap: 8px; padding: 0; margin: 20px 0 14px; }
 .category-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 28px; gap: 10px; align-items: center; }
@@ -789,8 +802,9 @@ input[type="time"] { color-scheme: dark; font-family: var(--mono); font-size: 14
 .category-ai .set-row input { flex: 1; min-width: 0; }
 .category-ai > .hint { margin: 8px 0 0; font-size: 11.5px; }
 
-/* ---------- limits ---------- */
+/* ---------- rules: limits, burn blocks and nudges ---------- */
 .page-head .lim-new { margin-left: auto; align-self: center; }
+.nudge-rules { margin-bottom: 0; }
 .lim-burn { color: var(--accent); font-size: 14px; margin: -6px 0 14px; }
 .limits { list-style: none; padding: 0; margin: 0; }
 .limit { border-bottom: 1px solid var(--line); padding: 4px 0 16px; }
@@ -891,6 +905,8 @@ pre.cmd { white-space: pre-wrap; word-break: break-all; background: var(--surfac
   .page-head .range { gap: 2px; }
   #sc-view button { padding-inline: 9px; }
   #sc-categories { padding-inline: 9px; letter-spacing: .08em; }
+  .screen-mode a { padding-inline: 9px; font-size: 10px; letter-spacing: .06em; }
+  .nudge-sheet { max-height: 92dvh; }
   .thing { grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) 4.6em; gap: 10px; }
   .lim-name { font-size: 20px; }
   .lim-state b { font-size: 22px; }

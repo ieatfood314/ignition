@@ -229,7 +229,7 @@ object Notifier {
             .setContentText(things.firstOrNull() ?: "You opened $label.")
             .setSubText(label)
             .setAutoCancel(true)
-            .setContentIntent(openApp(context, "settings/nudges", 60))
+            .setContentIntent(openApp(context, "rules/nudge", 60))
         if (things.isNotEmpty()) {
             notification.setStyle(Notification.InboxStyle().also { style -> things.forEach(style::addLine) })
         }

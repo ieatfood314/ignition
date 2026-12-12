@@ -183,7 +183,7 @@ object Logic {
             .put("days", days)
     }
 
-    /** Every stretch actually burned, oldest first, for the Stats page (same shape as GET /api/burns). */
+    /** Every stretch actually burned, oldest first, for Screen → Burns (same shape as GET /api/burns). */
     fun burns(store: Store, t: Long = now()): JSONObject {
         val out = JSONArray()
         for (s in store.sessions.values.filter { !it.optBoolean("deleted") && it.optLong("starts_at") < t }.sortedBy { it.optLong("starts_at") }) {

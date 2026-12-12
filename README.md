@@ -113,20 +113,20 @@ covered by a burn limit is blocked, everywhere, until the ring burns down.
 
 - **A burn of an hour or less can't be ended early.** There's no stop button. It runs out when it runs out.
 - **Longer burns** get a hold-to-end button, because once in a while a two-hour block really does need to
-  end. The hour is yours to change, under *Limits › Burns*. During a burn you can
+  end. The hour is yours to change, under *Rules › Burns*. During a burn you can
   only raise it.
 - **You can always add time** (+5, +15, +30), but never take it away.
 - **T-minus** starts a burn after a delay, so you can take a break first. You can ignite early any time, but
   you can only scrub it while liftoff is more than an hour away (or in the first minute after you set it).
 - **When a burn ends**, you can light a *second stage* to keep going.
 
-The **Stats** tab shows how much you've burned over the last week, month, year or all time, which hours of
+**Screen › Burns** shows how much you've burned over the last week, month, year or all time, which hours of
 the week you burn in, and every burn you've done.
 
 Settings also has **burn goals** (daily and weekly targets), **scheduled launches** that ignite on their
 own at set times, and a **launch window**, where your phone nudges you to start a burn if you've been home a
-while and haven't. **App nudges** can show your own list of things to do instead when you open chosen
-Android apps or start desktop programs, without blocking them.
+while and haven't. Under **Rules › New › App nudge**, your own list of things to do instead can appear when
+you open chosen Android apps or start desktop programs, without blocking them.
 
 ## Screen time and limits
 
@@ -139,7 +139,8 @@ use an OpenAI-compatible AI provider to assign likely apps and sites; configure 
 classification*. Phones count through Android's own usage log (allow *Screen time* under ⚙ → This phone); KDE
 Plasma computers count through a small tracker the installer adds.
 
-**Limits** close something when its time is up, on every device at once. A limit covers apps, sites or a
+**Rules** brings limits, burn blocks and app nudges together. **New** picks which kind to add. Limits close
+something when its time is up, on every device at once. A limit covers apps, sites or a
 whole category, including your custom ones (*Play* covers every game, including ones you install later), with any mix of rules:
 
 - **a day's allowance**: so many minutes a day (days start at 4 am);
@@ -163,11 +164,11 @@ and the clock.
 | | On your phone | On your computers |
 | --- | --- | --- |
 | **Websites** | In every browser | In every browser |
-| **Apps** | The ones you pick, or every game. Open one and the Limits page takes the screen | Programs you name (like `steam`), or every game, are closed if you start them. Already open at liftoff, they're paused until the burn ends, with a heads-up a minute before a T-minus |
+| **Apps** | The ones you pick, or every game. Open one and the Rules page takes the screen | Programs you name (like `steam`), or every game, are closed if you start them. Already open at liftoff, they're paused until the burn ends, with a heads-up a minute before a T-minus |
 
-Set a **Blocked while burning** rule in **Limits**. With sync on, it applies everywhere.
+Choose **Rules › New › Burn block**, or add **Blocked while burning** to another limit. With sync on, it applies everywhere.
 
-A closed **limit** blocks the same way, outside burns too. On the phone, the Limits page takes the screen
+A closed **limit** blocks the same way, outside burns too. On the phone, the Rules page takes the screen
 and says when it opens. On computers, sites are blocked and programs closed (or paused, if they were open
 when the limit closed), and games running through Steam, Proton or Wine count as *Play* whatever they're
 called.

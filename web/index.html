@@ -27,8 +27,7 @@
     <nav class="tabs" aria-label="Pages">
       <a href="#ignite" data-tab="ignite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 2h4"/></svg><span id="tab-ignite-label">Ignite</span></a>
       <a href="#screen" data-tab="screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg><span>Screen</span></a>
-      <a href="#limits" data-tab="limits"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="tab-limits-label">Limits</span></a>
-      <a href="#stats" data-tab="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg><span>Stats</span></a>
+      <a href="#rules" data-tab="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="tab-rules-label">Rules</span></a>
       <i class="tab-ind" aria-hidden="true"></i>
     </nav>
     <a class="icon-btn" id="settings-btn" href="#settings" aria-label="Settings">
@@ -102,12 +101,19 @@
     <section id="page-screen" class="page" hidden>
       <div class="page-head">
         <h1>Screen</h1>
-        <button type="button" class="ghost small sc-categories" id="sc-categories">Categories</button>
-        <div class="seg range" id="sc-view" role="group" aria-label="View">
+        <div class="seg range screen-mode" id="screen-mode" role="group" aria-label="Screen view">
+          <a href="#screen" data-screen-view="time" class="on">Screen time</a>
+          <a href="#screen/burns" data-screen-view="burns">Burns</a>
+        </div>
+      </div>
+      <div id="screen-time-view">
+      <div class="screen-tools">
+        <div class="seg range" id="sc-view" role="group" aria-label="Screen time view">
           <button type="button" data-view="day">Day</button>
           <button type="button" data-view="weeks">Weeks</button>
           <button type="button" data-view="apps">Apps</button>
         </div>
+        <button type="button" class="ghost small sc-categories" id="sc-categories">Categories</button>
       </div>
       <div class="sc-nav" id="sc-nav">
         <button type="button" class="icon-btn" id="sc-prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -130,13 +136,50 @@
         <button type="button" class="ghost small st-more" id="sc-more" hidden>Show all</button>
       </div>
       <p class="empty" id="sc-empty" hidden></p>
+      </div>
+
+      <div id="burn-stats-view" hidden>
+        <div class="burn-tools">
+          <div class="seg range" id="st-range" role="group" aria-label="Burn range">
+            <button type="button" data-range="week">Week</button>
+            <button type="button" data-range="month">Month</button>
+            <button type="button" data-range="year">Year</button>
+            <button type="button" data-range="all">All</button>
+          </div>
+        </div>
+        <div class="stats" id="stats" hidden>
+          <div class="hero"><span class="hero-val" id="st-total"></span><span class="hero-sub" id="st-span"></span></div>
+          <div class="kpis">
+            <div><b id="st-avg"></b><span>a day</span></div>
+            <div><b id="st-count"></b><span id="st-count-label">burns</span></div>
+            <div><b id="st-streak"></b><span>day streak</span></div>
+          </div>
+          <h2 class="st-h hud-h"><span id="st-bars-title">Per day</span></h2>
+          <div class="chart" id="st-bars"></div>
+          <h2 class="st-h hud-h"><span>When</span><span class="st-note" id="st-peak"></span></h2>
+          <div class="chart" id="st-heat"></div>
+          <h2 class="st-h hud-h"><span>Burns</span></h2>
+          <ul class="burn-log" id="st-log"></ul>
+          <button type="button" class="ghost small st-more" id="st-more" hidden>Show more</button>
+        </div>
+        <p class="empty" id="st-empty" hidden>Nothing burned yet.</p>
+      </div>
     </section>
 
-    <section id="page-limits" class="page" hidden>
+    <section id="page-rules" class="page" hidden>
       <div class="page-head">
-        <h1>Limits</h1>
-        <button type="button" class="ghost small lim-new" id="lim-new">+ New limit</button>
+        <h1>Rules</h1>
+        <button type="button" class="ghost small lim-new" id="lim-new">+ New</button>
       </div>
+      <ul class="limits nudge-rules">
+        <li class="limit open" id="nudge-rule" hidden>
+          <button type="button" class="lim-main" id="nudge-edit">
+            <span class="lim-name">App nudges</span>
+            <span class="lim-state"><b id="nudge-rule-state">Off</b></span>
+            <span class="lim-rules" id="nudge-rule-summary"></span>
+          </button>
+        </li>
+      </ul>
       <p class="lim-burn" id="lim-burn" hidden>No unlocks until the burn ends.</p>
       <p class="hint" id="lim-blocker-hint" hidden></p>
       <ul class="limits" id="lim-list"></ul>
@@ -151,34 +194,6 @@
         <h2 class="st-h hud-h"><span>Burns</span></h2>
         <div class="set-row"><label class="auto" for="end-early">Allow ending early for burns over</label><input type="number" id="end-early" inputmode="numeric" min="0" max="720"><span>min</span></div>
       </div>
-    </section>
-
-    <section id="page-stats" class="page" hidden>
-      <div class="page-head">
-        <h1>Stats</h1>
-        <div class="seg range" id="st-range" role="group" aria-label="Range">
-          <button type="button" data-range="week">Week</button>
-          <button type="button" data-range="month">Month</button>
-          <button type="button" data-range="year">Year</button>
-          <button type="button" data-range="all">All</button>
-        </div>
-      </div>
-      <div class="stats" id="stats" hidden>
-        <div class="hero"><span class="hero-val" id="st-total"></span><span class="hero-sub" id="st-span"></span></div>
-        <div class="kpis">
-          <div><b id="st-avg"></b><span>a day</span></div>
-          <div><b id="st-count"></b><span id="st-count-label">burns</span></div>
-          <div><b id="st-streak"></b><span>day streak</span></div>
-        </div>
-        <h2 class="st-h hud-h"><span id="st-bars-title">Per day</span></h2>
-        <div class="chart" id="st-bars"></div>
-        <h2 class="st-h hud-h"><span>When</span><span class="st-note" id="st-peak"></span></h2>
-        <div class="chart" id="st-heat"></div>
-        <h2 class="st-h hud-h"><span>Burns</span></h2>
-        <ul class="burn-log" id="st-log"></ul>
-        <button type="button" class="ghost small st-more" id="st-more" hidden>Show more</button>
-      </div>
-      <p class="empty" id="st-empty" hidden>Nothing burned yet.</p>
     </section>
 
     <section id="page-settings" class="page settings at-home" hidden>
@@ -207,12 +222,6 @@
             <span class="sys-name">Launch window</span>
             <span class="sys-viz" id="viz-window"></span>
             <span class="set-sum" id="sum-window"></span>
-          </a>
-          <a class="sys" href="#settings/nudges" data-go="nudges" style="--n:3">
-            <span class="sys-top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><b class="pill" id="pill-nudges"></b></span>
-            <span class="sys-name">App nudges</span>
-            <span class="sys-viz" id="viz-nudges"></span>
-            <span class="set-sum" id="sum-nudges"></span>
           </a>
           <a class="sys" href="#settings/devices" data-go="devices" style="--n:4">
             <span class="sys-top"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="13" height="10" rx="1.5"/><path d="M6 19h5M8.5 15v4"/><rect x="17" y="8" width="5" height="11" rx="1"/></svg><b class="pill" id="pill-devices"></b></span>
@@ -274,25 +283,6 @@
               <div class="set-row"><label for="lw-tminus">T-minus</label><input type="number" id="lw-tminus" inputmode="numeric" min="0" max="120"><span>min, then</span></div>
               <div class="set-row"><label for="lw-minutes">Burn</label><input type="number" id="lw-minutes" inputmode="numeric" min="1" max="720"><span>min</span></div>
             </div>
-          </section>
-
-          <section class="set-page" data-page="nudges" data-title="App nudges" hidden>
-            <p class="hint">Opening a chosen app shows a notification with this list. Nothing is blocked.</p>
-            <p class="hint app-only" id="nudge-status"></p>
-            <h3>Nudge me when I open</h3>
-            <ul class="tag-list" id="nudge-apps"></ul>
-            <button type="button" class="ghost small app-only" id="nudge-choose-apps">Choose phone apps</button>
-            <ul class="tag-list computer-programs" id="nudge-programs"></ul>
-            <form class="tag-add" id="nudge-add-program">
-              <input type="text" maxlength="64" placeholder="Add a computer program, like steam" autocapitalize="off" spellcheck="false" aria-label="New computer program">
-              <button type="submit" class="ghost small">Add</button>
-            </form>
-            <h3>Things to do instead</h3>
-            <ul class="nudge-list" id="nudge-things"></ul>
-            <form class="tag-add" id="nudge-add">
-              <input type="text" maxlength="120" placeholder="Read a few pages" aria-label="New thing to do instead">
-              <button type="submit" class="ghost small">Add</button>
-            </form>
           </section>
 
           <section class="set-page" data-page="devices" data-title="Devices" hidden>
@@ -361,6 +351,16 @@
     </div>
   </dialog>
 
+  <dialog id="rule-kind-dialog" class="sheet rule-kind-sheet" aria-labelledby="rule-kind-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 id="rule-kind-title" tabindex="-1">New rule</h2>
+    <div class="rule-kind-list">
+      <button type="button" class="rule-kind" data-new-rule="limit"><b>Limit</b><span>Time allowances and blocked hours</span></button>
+      <button type="button" class="rule-kind" data-new-rule="nudge"><b>App nudge</b><span>Things to do instead when you open an app</span></button>
+      <button type="button" class="rule-kind" data-new-rule="burn"><b>Burn block</b><span>Apps and sites to block while burning</span></button>
+    </div>
+  </dialog>
+
   <dialog id="limit-dialog" class="sheet limit-sheet" aria-labelledby="lim-title">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h2 id="lim-title" tabindex="-1">New limit</h2>
@@ -395,6 +395,28 @@
     <input class="app-search" id="app-search" placeholder="Search apps" autocapitalize="off" spellcheck="false">
     <ul class="app-pick" id="app-pick"></ul>
     <div class="sheet-actions"><button type="button" class="ghost" id="limit-app-close">Done</button></div>
+  </dialog>
+
+  <dialog id="nudge-dialog" class="sheet nudge-sheet" aria-labelledby="nudge-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 id="nudge-title" tabindex="-1">App nudges</h2>
+    <p class="hint">Opening a chosen app shows a notification with this list. Nothing is blocked.</p>
+    <p class="hint app-only" id="nudge-status"></p>
+    <h3>Nudge me when I open</h3>
+    <ul class="tag-list" id="nudge-apps"></ul>
+    <button type="button" class="ghost small app-only" id="nudge-choose-apps">Choose phone apps</button>
+    <ul class="tag-list computer-programs" id="nudge-programs"></ul>
+    <form class="tag-add" id="nudge-add-program">
+      <input type="text" maxlength="64" placeholder="Add a computer program, like steam" autocapitalize="off" spellcheck="false" aria-label="New computer program">
+      <button type="submit" class="ghost small">Add</button>
+    </form>
+    <h3>Things to do instead</h3>
+    <ul class="nudge-list" id="nudge-things"></ul>
+    <form class="tag-add" id="nudge-add">
+      <input type="text" maxlength="120" placeholder="Read a few pages" aria-label="New thing to do instead">
+      <button type="submit" class="ghost small">Add</button>
+    </form>
+    <div class="sheet-actions"><button type="button" class="primary" id="nudge-close">Done</button></div>
   </dialog>
 
   <dialog id="nudge-app-dialog" class="sheet" aria-labelledby="nudge-app-title">
