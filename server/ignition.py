@@ -46,6 +46,7 @@ DEFAULT_SETTINGS = {
     "goals": {"daily": 0, "weekly": 0},
     "schedules": [],
     "launch_window": DEFAULT_LAUNCH_WINDOW,
+    "nudges": {"apps": [], "things": []},
     "end_early_over": END_EARLY_OVER,
 }
 
@@ -231,6 +232,17 @@ def clean_launch_window(body):
     }
 
 
+def clean_nudges(body):
+    """Phone apps that get a gentle notification, and the alternatives it lists."""
+    apps = clean_block({"apps": body.get("apps") or []})["apps"]
+    things = []
+    for value in (body.get("things") or [])[:20]:
+        thing = str(value or "").strip()[:120]
+        if thing and thing not in things:
+            things.append(thing)
+    return {"apps": apps, "things": things}
+
+
 def clean_settings(body):
     goals = body.get("goals") or {}
     s = {"goals": {k: clamp_int(goals.get(k) or 0, 0, 24 * 60 * 7, 0) for k in ("daily", "weekly")}}
@@ -246,6 +258,7 @@ def clean_settings(body):
         })
     s["schedules"] = scheds
     s["launch_window"] = clean_launch_window(body.get("launch_window") or {})
+    s["nudges"] = clean_nudges(body.get("nudges") or {})
     over = body.get("end_early_over")
     s["end_early_over"] = clamp_int(END_EARLY_OVER if over is None else over, 0, MAX_MINUTES, END_EARLY_OVER)
     return s

@@ -259,6 +259,7 @@ object Logic {
         out.put("schedules", scheds)
         out.put("block", cleanBlock(body.optJSONObject("block") ?: JSONObject()))
         out.put("launch_window", cleanLaunchWindow(body.optJSONObject("launch_window") ?: JSONObject()))
+        out.put("nudges", cleanNudges(body.optJSONObject("nudges") ?: JSONObject()))
         val over = if (body.has("end_early_over") && !body.isNull("end_early_over")) body.optInt("end_early_over", END_EARLY_OVER) else END_EARLY_OVER
         out.put("end_early_over", over.coerceIn(0, MAX_MINUTES))
         return out
@@ -322,4 +323,26 @@ object Logic {
         .put("after", (if (b.has("after")) b.optInt("after") else 20).coerceIn(0, 240))
         .put("minutes", (if (b.has("minutes")) b.optInt("minutes") else 50).coerceIn(1, MAX_MINUTES))
         .put("tminus", (if (b.has("tminus")) b.optInt("tminus") else 10).coerceIn(0, 120))
+
+    /** Phone apps that get a gentle notification, and the alternatives it lists. */
+    fun cleanNudges(b: JSONObject): JSONObject {
+        val apps = cleanBlock(JSONObject().put("apps", b.optJSONArray("apps") ?: JSONArray())).getJSONArray("apps")
+        val things = JSONArray()
+        val seen = HashSet<String>()
+        val arr = b.optJSONArray("things") ?: JSONArray()
+        for (i in 0 until minOf(arr.length(), 20)) {
+            val thing = arr.optString(i).trim().take(120)
+            if (thing.isNotEmpty() && seen.add(thing)) things.put(thing)
+        }
+        return JSONObject().put("apps", apps).put("things", things)
+    }
+
+    /** The configured nudge for [pkg], or null. The caller holds the store's monitor. */
+    fun nudgeFor(store: Store, pkg: String): Pair<JSONObject, List<String>>? {
+        val cfg = store.settings.optJSONObject("nudges") ?: return null
+        val apps = cfg.optJSONArray("apps") ?: return null
+        val app = (0 until apps.length()).map { apps.optJSONObject(it) }.firstOrNull { it?.optString("id") == pkg } ?: return null
+        val things = cfg.optJSONArray("things") ?: JSONArray()
+        return app to (0 until things.length()).map { things.optString(it) }.filter { it.isNotEmpty() }
+    }
 }

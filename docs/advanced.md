@@ -264,6 +264,9 @@ a plain monospace otherwise. Plasma loads updated widgets when it restarts:
 - **Launch window:** a nudge, not a lock. Pick a daily stretch (say weekday afternoons). If you've been home
   a while and haven't started anything, it asks whether you want to light a T-minus. The phone recognises
   home from its Wi-Fi, with no location permission, and nothing leaves the device.
+- **App nudges:** choose apps under Settings → App nudges and list things to do instead. Opening one posts a
+  dismissible notification with that list; it doesn't cover or close the app. This uses the same accessibility
+  service as the blocker and needs notification permission. The apps and list sync with the other settings.
 - **Widgets** (Nothing-style, dot-matrix): *Ignite* (1×1), *Burn goals* (2×1).
 - **Sync:** Settings → Sync → the server's address. Everything merges both ways, and the newest edit wins.
   A burn started on the phone reaches the enforcers within a second. One started elsewhere shows up when
@@ -319,7 +322,7 @@ The server's screen-time and limit rules have their own tests: `python3 -m unitt
 
 `GET /api/ignite`, `POST /api/ignite` (`minutes`,
 `delay`), `POST /api/ignite/{stop,scrub,now,extend,skip}`, `GET/PUT /api/settings` (goals, schedules,
-launch_window, end_early_over), `GET /api/stats`, `GET /api/burns` (every burn, for the Stats page), `POST /api/sync`, `GET /api/ping`,
+launch_window, nudges, end_early_over), `GET /api/stats`, `GET /api/burns` (every burn, for the Stats page), `POST /api/sync`, `GET /api/ping`,
 `POST /api/enforcer/heartbeat`.
 
 Screen time: `POST /api/ingest` (a device's spans), `GET /api/day` (`date`, `device`), `GET /api/range`

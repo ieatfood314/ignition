@@ -730,6 +730,94 @@ $("#lw-home-set").onclick = async () => {
   catch (e) { toast(e.message); }
 };
 
+/* ---- app nudges */
+
+let nudgeApps = [];
+let nudgeInstalledApps = null;
+const nudgeAppDialog = $("#nudge-app-dialog");
+
+function nudgeThingRow(value) {
+  const li = document.createElement("li");
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 120;
+  input.value = value;
+  input.setAttribute("aria-label", "Thing to do instead");
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "tag-x";
+  remove.setAttribute("aria-label", "Remove thing");
+  remove.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>`;
+  remove.onclick = () => { li.remove(); edited(); };
+  li.append(input, remove);
+  return li;
+}
+
+function fillNudges(n) {
+  nudgeApps = (n.apps || []).map((a) => ({ id: a.id, label: a.label || a.id }));
+  renderNudgeApps();
+  $("#nudge-things").replaceChildren(...(n.things || []).map(nudgeThingRow));
+}
+
+function readNudges() {
+  return { apps: nudgeApps, things: $$("#nudge-things input").map((el) => el.value.trim()).filter(Boolean) };
+}
+
+function renderNudgeApps() {
+  $("#nudge-apps").innerHTML = nudgeApps.map((a) => `<li title="${esc(a.id)}"><span>${esc(a.label)}</span><button type="button" class="tag-x" data-id="${esc(a.id)}" aria-label="Remove ${esc(a.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></li>`).join("");
+  $$("#nudge-apps button").forEach((b) => b.onclick = () => {
+    nudgeApps = nudgeApps.filter((a) => a.id !== b.dataset.id);
+    renderNudgeApps();
+    edited();
+  });
+}
+
+$("#nudge-add").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("input", e.target), value = input.value.trim();
+  if (!value) return;
+  const things = readNudges().things;
+  if (things.some((x) => x.toLowerCase() === value.toLowerCase())) { toast("That's already in the list."); return; }
+  if (things.length >= 20) { toast("Keep the list to 20 things."); return; }
+  $("#nudge-things").append(nudgeThingRow(value));
+  input.value = "";
+  edited();
+  input.focus();
+});
+
+async function openNudgeAppPicker() {
+  nudgeAppDialog.showModal();
+  if (!nudgeInstalledApps) {
+    $("#nudge-app-pick").innerHTML = `<li class="hint">Loading…</li>`;
+    await new Promise((r) => setTimeout(r, 30));
+    try { nudgeInstalledApps = await api("GET", "/native/apps"); }
+    catch (e) { $("#nudge-app-pick").innerHTML = `<li class="hint">${esc(e.message)}</li>`; return; }
+  }
+  $("#nudge-app-search").value = "";
+  renderNudgeAppPicker();
+}
+
+function renderNudgeAppPicker() {
+  if (!nudgeInstalledApps) return;
+  const q = $("#nudge-app-search").value.trim().toLowerCase();
+  const chosen = new Set(nudgeApps.map((a) => a.id));
+  const list = nudgeInstalledApps.filter((a) => !q || a.label.toLowerCase().includes(q) || a.id.includes(q));
+  $("#nudge-app-pick").innerHTML = list.map((a) => `
+    <li><label><input type="checkbox" data-id="${esc(a.id)}" ${chosen.has(a.id) ? "checked" : ""}>
+      <span>${esc(a.label)}${a.game ? ' <em class="game">game</em>' : ""}<small>${esc(a.id)}</small></span></label></li>`).join("");
+  $$("#nudge-app-pick input").forEach((cb) => cb.onchange = () => {
+    const app = nudgeInstalledApps.find((a) => a.id === cb.dataset.id);
+    nudgeApps = nudgeApps.filter((a) => a.id !== app.id);
+    if (cb.checked) nudgeApps.push({ id: app.id, label: app.label });
+    renderNudgeApps();
+    edited();
+  });
+}
+
+$("#nudge-choose-apps").onclick = openNudgeAppPicker;
+$("#nudge-app-search").addEventListener("input", renderNudgeAppPicker);
+$("#nudge-app-close").onclick = () => nudgeAppDialog.close();
+
 /* ---- pages */
 
 // Settings drills down: the board of systems, then one system. Going in slides in from the right, coming
@@ -776,6 +864,7 @@ function readSettingsForm() {
     schedules: readSchedules(),
     block: settingsDoc.block,
     launch_window: readWindow(),
+    nudges: readNudges(),
     end_early_over: readEndEarly(),
   };
 }
@@ -870,6 +959,12 @@ function paintSummaries() {
     pill("window", "Off", "off");
     tile("window", "Off", "Nudges you to start a burn when you get home");
   }
+
+  const nudges = f.nudges;
+  const nudgeSetup = nudges.apps.length > 0 && appInfo && (!appInfo.blocker.enabled || !appInfo.notifications.granted);
+  pill("nudges", nudgeSetup ? "Setup" : nudges.apps.length ? "On" : "Off", nudgeSetup ? "warn" : nudges.apps.length ? "on" : "off");
+  tile("nudges", nudges.apps.length ? plural(nudges.apps.length, "app") : "Off",
+    nudges.apps.length ? `${plural(nudges.things.length, "thing")} to do instead` : "A gentle nudge when you open a chosen app");
 
   if (appInfo) {
     const bl = appInfo.blocker.enabled;
@@ -1004,6 +1099,7 @@ function fillSettings(s) {
   goalPainters.forEach((p) => p());
   fillWindow(s.launch_window);
   $("#lw-body").classList.toggle("off", !s.launch_window.enabled);
+  fillNudges(s.nudges || { apps: [], things: [] });
   fillEndEarly(true);
 }
 
@@ -1022,6 +1118,8 @@ async function loadAppInfo() {
     $("#notif-btn").textContent = appInfo.notifications.granted ? "Allowed" : "Allow";
     $("#notif-btn").disabled = !!appInfo.notifications.granted;
     const bl = appInfo.blocker;
+    const nudgeNeeds = [!bl.enabled && "App & site blocker", !appInfo.notifications.granted && "notifications"].filter(Boolean);
+    $("#nudge-status").textContent = nudgeNeeds.length ? `Needs ${nudgeNeeds.join(" and ")} in This phone.` : "";
     $("#blocker-btn").textContent = bl.enabled ? "On" : "Turn on";
     $("#blocker-btn").disabled = !!bl.enabled;
     $("#blocker-state").textContent = bl.enabled
@@ -1083,7 +1181,7 @@ const stable = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && 
 const settingsChanged = () => settingsDoc && stable(readSettingsForm()) !== stable({
   // block is absent after migration; preserve it on an older standalone phone until LocalLimits reads it.
   goals: settingsDoc.goals, schedules: settingsDoc.schedules, block: settingsDoc.block, launch_window: settingsDoc.launch_window,
-  end_early_over: settingsDoc.end_early_over,
+  nudges: settingsDoc.nudges || { apps: [], things: [] }, end_early_over: settingsDoc.end_early_over,
 });
 
 let saveTimer = null;

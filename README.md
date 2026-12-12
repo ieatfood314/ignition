@@ -125,7 +125,8 @@ the week you burn in, and every burn you've done.
 
 Settings also has **burn goals** (daily and weekly targets), **scheduled launches** that ignite on their
 own at set times, and a **launch window**, where your phone nudges you to start a burn if you've been home a
-while and haven't.
+while and haven't. On Android, **App nudges** can show your own list of things to do instead when you open
+chosen apps, without blocking them.
 
 ## Screen time and limits
 

@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * - Whenever a limit is closed, including one that applies only while burning, it stands in front of
  *   what that limit covers with ignition's Limits page.
+ * - Opening an app chosen under App nudges posts a dismissible notification with things to do instead.
  * - It notes which site each browser shows (the domain only), so screen time and limits can tell sites apart.
  * - While limits are on, or a burn is, it stands in front of the pages that would switch it off: ignition's
  *   App info, its accessibility and usage access switches, the uninstall dialog and the clock settings.
@@ -113,8 +114,11 @@ class BlockerService : AccessibilityService() {
         }
         val arrived = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != "com.android.systemui" &&
             pkg !in keyboards && pkg != front
-        if (arrived) front = pkg
-        if (arrived) checkLimits()
+        if (arrived) {
+            front = pkg
+            maybeNudge(pkg)
+            checkLimits()
+        }
     }
 
     /**
@@ -123,14 +127,36 @@ class BlockerService : AccessibilityService() {
      * touched something.
      */
     private fun checkForeground() {
-        foregroundPackage()?.let { takeFront(it) }
+        val pkg = foregroundPackage() ?: return
+        if (pkg == front) {
+            if (isBrowser(pkg)) noteSite(pkg)
+            checkLimits()
+            return
+        }
+        takeFront(pkg)
     }
 
-    /** [pkg] is in front now: note the site a browser shows, then check the limits. */
+    /** [pkg] is in front now: note the site a browser shows, then nudge and check the limits. */
     private fun takeFront(pkg: String) {
         front = pkg
         if (isBrowser(pkg)) noteSite(pkg)
+        maybeNudge(pkg)
         checkLimits()
+    }
+
+    private fun maybeNudge(pkg: String) {
+        if (pkg == PACKAGE) return
+        val store = Store.get(this)
+        val nudge = synchronized(store) { Logic.nudgeFor(store, pkg) } ?: return
+        Notifier.appNudge(this, nudge.first.optString("label", pkg), nudge.second)
+    }
+
+    private fun nudgesConfigured(): Boolean {
+        val store = Store.get(this)
+        return synchronized(store) {
+            val apps = store.settings.optJSONObject("nudges")?.optJSONArray("apps")
+            apps != null && apps.length() > 0
+        }
     }
 
     /**
@@ -144,7 +170,7 @@ class BlockerService : AccessibilityService() {
         try {
             val power = getSystemService(POWER_SERVICE) as PowerManager
             if (!power.isInteractive) return
-            if (LimitStore.get(this).limits.isEmpty() && !burning()) return
+            if (LimitStore.get(this).limits.isEmpty() && !burning() && !nudgesConfigured()) return
             val pkg = foregroundPackage() ?: return
             if (pkg == front || pkg == "com.android.systemui" || pkg in keyboards) return
             // Just covered: the Limits page is still on its way, give it a moment before covering again.

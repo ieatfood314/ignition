@@ -17,11 +17,13 @@ object Notifier {
     private const val CH_ALERTS = "alerts"
     private const val CH_RING = "ring"
     private const val CH_WINDOW = "window"
+    private const val CH_NUDGES = "nudges"
     private const val ID_ONGOING = 1
     private const val ID_ALERT = 2
     private const val ID_WARN = 3
     private const val ID_RING = 4
     private const val ID_WINDOW = 5
+    private const val ID_NUDGE = 6
     const val ACCENT = 0xFFE23A29.toInt()
 
     const val ACTION_NOW = "ca.heeney.ignition.internal.NOW"
@@ -56,6 +58,12 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CH_WINDOW, "Launch window", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "The nudge to start a burn after you get home"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_NUDGES, "App nudges", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "A gentle list of alternatives when you open a chosen app"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
         )
@@ -212,4 +220,19 @@ object Notifier {
     }
 
     fun cancelLaunchWindow(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID_WINDOW)
+
+    /** A nudge, not a lock: the app stays open and the notification can simply be dismissed. */
+    fun appNudge(context: Context, label: String, things: List<String>) {
+        channels(context)
+        val notification = builder(context, CH_NUDGES)
+            .setContentTitle("Maybe do something else.")
+            .setContentText(things.firstOrNull() ?: "You opened $label.")
+            .setSubText(label)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context, "settings/nudges", 60))
+        if (things.isNotEmpty()) {
+            notification.setStyle(Notification.InboxStyle().also { style -> things.forEach(style::addLine) })
+        }
+        context.getSystemService(NotificationManager::class.java).notify(ID_NUDGE, notification.build())
+    }
 }

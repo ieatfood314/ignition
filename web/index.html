@@ -208,6 +208,12 @@
             <span class="sys-viz" id="viz-window"></span>
             <span class="set-sum" id="sum-window"></span>
           </a>
+          <a class="sys app-only" href="#settings/nudges" data-go="nudges" style="--n:3">
+            <span class="sys-top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><b class="pill" id="pill-nudges"></b></span>
+            <span class="sys-name">App nudges</span>
+            <span class="sys-viz" id="viz-nudges"></span>
+            <span class="set-sum" id="sum-nudges"></span>
+          </a>
           <a class="sys" href="#settings/devices" data-go="devices" style="--n:4">
             <span class="sys-top"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="13" height="10" rx="1.5"/><path d="M6 19h5M8.5 15v4"/><rect x="17" y="8" width="5" height="11" rx="1"/></svg><b class="pill" id="pill-devices"></b></span>
             <span class="sys-name">Devices</span>
@@ -268,6 +274,20 @@
               <div class="set-row"><label for="lw-tminus">T-minus</label><input type="number" id="lw-tminus" inputmode="numeric" min="0" max="120"><span>min, then</span></div>
               <div class="set-row"><label for="lw-minutes">Burn</label><input type="number" id="lw-minutes" inputmode="numeric" min="1" max="720"><span>min</span></div>
             </div>
+          </section>
+
+          <section class="set-page app-only" data-page="nudges" data-title="App nudges" hidden>
+            <p class="hint">Opening a chosen app shows a notification with this list. Nothing is blocked.</p>
+            <p class="hint" id="nudge-status"></p>
+            <h3>Nudge me when I open</h3>
+            <ul class="tag-list" id="nudge-apps"></ul>
+            <button type="button" class="ghost small" id="nudge-choose-apps">Choose phone apps</button>
+            <h3>Things to do instead</h3>
+            <ul class="nudge-list" id="nudge-things"></ul>
+            <form class="tag-add" id="nudge-add">
+              <input type="text" maxlength="120" placeholder="Read a few pages" aria-label="New thing to do instead">
+              <button type="submit" class="ghost small">Add</button>
+            </form>
           </section>
 
           <section class="set-page" data-page="devices" data-title="Devices" hidden>
@@ -370,6 +390,14 @@
     <input class="app-search" id="app-search" placeholder="Search apps" autocapitalize="off" spellcheck="false">
     <ul class="app-pick" id="app-pick"></ul>
     <div class="sheet-actions"><button type="button" class="ghost" id="limit-app-close">Done</button></div>
+  </dialog>
+
+  <dialog id="nudge-app-dialog" class="sheet" aria-labelledby="nudge-app-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 id="nudge-app-title">Choose phone apps</h2>
+    <input class="app-search" id="nudge-app-search" placeholder="Search apps" autocapitalize="off" spellcheck="false">
+    <ul class="app-pick" id="nudge-app-pick"></ul>
+    <div class="sheet-actions"><button type="button" class="ghost" id="nudge-app-close">Done</button></div>
   </dialog>
 
   <dialog id="thing-dialog" class="sheet thing-sheet" aria-labelledby="thing-title">

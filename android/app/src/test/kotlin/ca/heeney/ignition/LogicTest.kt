@@ -188,6 +188,30 @@ class LogicTest {
     }
 
     @Test
+    fun appNudgesAreCleanedAndMatchedByPackage() {
+        val s = store()
+        s.putSettings(
+            Logic.cleanSettings(
+                JSONObject().put(
+                    "nudges", JSONObject()
+                        .put(
+                            "apps", JSONArray()
+                                .put(JSONObject().put("id", "com.reddit.frontpage").put("label", "Reddit"))
+                                .put(JSONObject().put("id", "not a package"))
+                                .put(JSONObject().put("id", "com.reddit.frontpage").put("label", "Duplicate")),
+                        )
+                        .put("things", JSONArray().put(" Read a chapter ").put("Read a chapter").put("").put("Stretch")),
+                ),
+            ),
+        )
+        val nudge = Logic.nudgeFor(s, "com.reddit.frontpage")!!
+        assertEquals("Reddit", nudge.first.getString("label"))
+        assertEquals(listOf("Read a chapter", "Stretch"), nudge.second)
+        assertNull(Logic.nudgeFor(s, "com.example.other"))
+        assertEquals(0, Logic.cleanSettings(JSONObject()).getJSONObject("nudges").getJSONArray("apps").length())
+    }
+
+    @Test
     fun storeRoundTripsThroughDisk() {
         val f = File.createTempFile("ignition", ".json").also { it.delete() }
         val a = Store.open(f)

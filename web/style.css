@@ -617,6 +617,12 @@ input[type="time"] { color-scheme: dark; font-family: var(--mono); font-size: 14
   flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; font-size: 15px;
 }
 .tag-add input:focus, .app-search:focus { outline: none; border-color: var(--accent); }
+.nudge-list { list-style: none; padding: 0; margin: 0 0 10px; }
+.nudge-list li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.nudge-list li:focus-within { border-bottom-color: var(--accent); }
+.nudge-list input { flex: 1; min-width: 0; padding: 11px 0; border: 0; background: none; color: var(--text); font-size: 15px; }
+.nudge-list input:focus { outline: none; }
+.nudge-list .tag-x { width: 36px; height: 36px; flex: none; }
 .app-search { width: 100%; margin-bottom: 8px; }
 .app-pick { list-style: none; padding: 0; margin: 0; }
 .app-pick li { border-bottom: 1px solid var(--line); }
