@@ -37,5 +37,36 @@ class OfflineBurn(unittest.TestCase):
             self.assertEqual(wanted["vlc"][0], 1100)
 
 
+class DesktopNudges(unittest.TestCase):
+    def test_only_first_process_of_a_new_launch_nudges(self):
+        obj = enforcer.Enforcer.__new__(enforcer.Enforcer)
+        obj.nudges = {"programs": ["steam"], "things": ["Read a chapter", "Go outside"]}
+        obj.nudge_running = None
+        obj.notify = mock.Mock()
+        obj.scan = mock.Mock(side_effect=[
+            ([(10, "steam", 1000, 1000)], {}),  # already running at startup: baseline only
+            ([(10, "steam", 1000, 1000), (11, "steam", 1001, 1000)], {}),  # a helper isn't a new launch
+            ([], {}),
+            ([(12, "steam", 1002, 1000)], {}),
+        ])
+        obj.nudge_processes()
+        obj.nudge_processes()
+        obj.nudge_processes()
+        obj.nudge_processes()
+        obj.notify.assert_called_once_with(
+            "Maybe do something else.", "You opened Steam.\n\n• Read a chapter\n• Go outside",
+            urgency="normal", throttle=False,
+        )
+
+    def test_no_targets_means_no_process_scan(self):
+        obj = enforcer.Enforcer.__new__(enforcer.Enforcer)
+        obj.nudges = {"programs": [], "things": []}
+        obj.nudge_running = {"steam"}
+        obj.scan = mock.Mock()
+        obj.nudge_processes()
+        obj.scan.assert_not_called()
+        self.assertEqual(obj.nudge_running, set())
+
+
 if __name__ == "__main__":
     unittest.main()

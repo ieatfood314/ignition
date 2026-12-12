@@ -2,8 +2,10 @@
 """Ignition enforcer: runs as root on each machine and applies blocks while a session is active, and
 whenever a screen-time limit is closed.
 
-Every few seconds it heartbeats to the ignition server, which replies with the current session and what
-the closed limits cover, including limits that apply only while burning. While a limit is closed (and not unlocked), its sites
+Every few seconds it heartbeats to the ignition server, which replies with the current session, app-nudge
+settings and what the closed limits cover, including limits that apply only while burning. A configured
+nudge program gets a desktop notification when its first process starts, without stopping it. While a limit
+is closed (and not unlocked), its sites
 are kept out of /etc/hosts and its programs are paused or killed like a burn's: open ones are frozen,
 new ones killed. A limit on Play also catches games themselves (Steam and Proton games, Windows .exe
 programs). While a session is active it:
@@ -115,6 +117,8 @@ class Enforcer:
         self.legacy_block = self.session.pop("block", None)  # keep until the first unified server answer
         self.limits = self.session.pop("limits", None) or NO_LIMITS
         self.limit_since = self.session.pop("limit_since", None) or {}  # limit id -> when it closed here
+        self.nudges = self.session.pop("nudges", None) or {"programs": [], "things": []}
+        self.nudge_running = None  # program names already running; the first scan is only a baseline
         self.armed = False
         self.error = None
         self.killed = 0
@@ -136,7 +140,8 @@ class Enforcer:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         tmp = CACHE.with_suffix(".tmp")
         old = {"block": self.legacy_block} if self.legacy_block is not None else {}
-        tmp.write_text(json.dumps({**self.session, **old, "limits": self.limits, "limit_since": self.limit_since}))
+        tmp.write_text(json.dumps({**self.session, **old, "limits": self.limits, "limit_since": self.limit_since,
+                                   "nudges": self.nudges}))
         tmp.replace(CACHE)
 
     @property
@@ -201,10 +206,15 @@ class Enforcer:
         unified = s.get("limit_block")
         limits = unified or NO_LIMITS
         legacy = None if unified is not None else self.legacy_block
+        nudges = s.get("nudges") or {"programs": [], "things": []}
+        if (nudges.get("programs") or []) != (self.nudges.get("programs") or []):
+            # Programs already running when a target is added are the baseline, not fresh launches.
+            self.nudge_running = None
         ids = {lim["id"] for lim in limits.get("limits") or []}
         since = {i: self.limit_since.get(i, time.time()) for i in ids}
-        if new != self.session or limits != self.limits or since != self.limit_since or legacy != self.legacy_block:
-            self.session, self.limits, self.limit_since, self.legacy_block = new, limits, since, legacy
+        if (new != self.session or limits != self.limits or since != self.limit_since or legacy != self.legacy_block
+                or nudges != self.nudges):
+            self.session, self.limits, self.limit_since, self.legacy_block, self.nudges = new, limits, since, legacy, nudges
             self.save_cache()
         return None
 
@@ -502,6 +512,29 @@ class Enforcer:
             name, lim = hits[0]
             self.notify(f"{name.capitalize()} is blocked", self.closed_text(lim) if lim else self.remaining_text())
 
+    def nudge_processes(self, blocked=None):
+        """Nudge when a configured program goes from not running to running, once per launch."""
+        programs = self.nudges.get("programs") or []
+        if not programs:
+            self.nudge_running = set()
+            return
+        found, _ = self.scan({name: None for name in programs})
+        present = {name for _, name, _, _ in found}
+        if self.nudge_running is None:
+            self.nudge_running = present
+            return
+        opened = present - self.nudge_running
+        self.nudge_running = present
+        blocked = blocked or {}
+        things = self.nudges.get("things") or []
+        for name in sorted(opened):
+            if name in blocked:
+                continue  # the blocked-program notification already says why it can't open
+            body = f"You opened {name.capitalize()}."
+            if things:
+                body += "\n\n" + "\n".join(f"• {thing}" for thing in things)
+            self.notify("Maybe do something else.", body, urgency="normal", throttle=False)
+
     @staticmethod
     def closed_text(lim):
         until = lim.get("until")
@@ -669,12 +702,13 @@ class Enforcer:
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return None
 
-    def notify(self, title, body):
-        if not self.notify_user or time.time() - self.last_notify < 10:
+    def notify(self, title, body, urgency="critical", throttle=True):
+        if not self.notify_user or (throttle and time.time() - self.last_notify < 10):
             return
-        self.last_notify = time.time()
+        if throttle:
+            self.last_notify = time.time()
         threading.Thread(
-            target=self.as_user, args=("notify-send", "-a", "ignition", "-u", "critical", title, body), daemon=True,
+            target=self.as_user, args=("notify-send", "-a", "ignition", "-u", urgency, title, body), daemon=True,
         ).start()
 
     # ---------- loops ----------
@@ -725,6 +759,7 @@ class Enforcer:
                     self.warn_liftoff()
                 if want:
                     self.kill_blocked_processes(want)
+                self.nudge_processes(want)
             except Exception as e:  # noqa: BLE001
                 log(f"process scan failed: {e}")
             self.stop.wait(1)

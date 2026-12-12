@@ -324,9 +324,12 @@ object Logic {
         .put("minutes", (if (b.has("minutes")) b.optInt("minutes") else 50).coerceIn(1, MAX_MINUTES))
         .put("tminus", (if (b.has("tminus")) b.optInt("tminus") else 10).coerceIn(0, 120))
 
-    /** Phone apps that get a gentle notification, and the alternatives it lists. */
+    /** Apps and desktop programs that get a gentle notification, and the alternatives it lists. */
     fun cleanNudges(b: JSONObject): JSONObject {
-        val apps = cleanBlock(JSONObject().put("apps", b.optJSONArray("apps") ?: JSONArray())).getJSONArray("apps")
+        val targets = cleanBlock(
+            JSONObject().put("apps", b.optJSONArray("apps") ?: JSONArray())
+                .put("programs", b.optJSONArray("programs") ?: JSONArray()),
+        )
         val things = JSONArray()
         val seen = HashSet<String>()
         val arr = b.optJSONArray("things") ?: JSONArray()
@@ -334,7 +337,15 @@ object Logic {
             val thing = arr.optString(i).trim().take(120)
             if (thing.isNotEmpty() && seen.add(thing)) things.put(thing)
         }
-        return JSONObject().put("apps", apps).put("things", things)
+        val programs = JSONArray()
+        val seenPrograms = HashSet<String>()
+        val rawPrograms = targets.getJSONArray("programs")
+        for (i in 0 until rawPrograms.length()) {
+            val name = rawPrograms.getString(i)
+            if (seenPrograms.add(name)) programs.put(name)
+        }
+        return JSONObject().put("apps", targets.getJSONArray("apps"))
+            .put("programs", programs).put("things", things)
     }
 
     /** The configured nudge for [pkg], or null. The caller holds the store's monitor. */

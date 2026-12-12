@@ -200,6 +200,7 @@ class LogicTest {
                                 .put(JSONObject().put("id", "not a package"))
                                 .put(JSONObject().put("id", "com.reddit.frontpage").put("label", "Duplicate")),
                         )
+                        .put("programs", JSONArray().put("steam").put("not a program!").put("steam").put("vlc"))
                         .put("things", JSONArray().put(" Read a chapter ").put("Read a chapter").put("").put("Stretch")),
                 ),
             ),
@@ -207,6 +208,9 @@ class LogicTest {
         val nudge = Logic.nudgeFor(s, "com.reddit.frontpage")!!
         assertEquals("Reddit", nudge.first.getString("label"))
         assertEquals(listOf("Read a chapter", "Stretch"), nudge.second)
+        assertEquals(listOf("steam", "vlc"), s.settings.getJSONObject("nudges").getJSONArray("programs").let {
+            (0 until it.length()).map(it::getString)
+        })
         assertNull(Logic.nudgeFor(s, "com.example.other"))
         assertEquals(0, Logic.cleanSettings(JSONObject()).getJSONObject("nudges").getJSONArray("apps").length())
     }

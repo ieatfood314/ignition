@@ -208,7 +208,7 @@
             <span class="sys-viz" id="viz-window"></span>
             <span class="set-sum" id="sum-window"></span>
           </a>
-          <a class="sys app-only" href="#settings/nudges" data-go="nudges" style="--n:3">
+          <a class="sys" href="#settings/nudges" data-go="nudges" style="--n:3">
             <span class="sys-top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><b class="pill" id="pill-nudges"></b></span>
             <span class="sys-name">App nudges</span>
             <span class="sys-viz" id="viz-nudges"></span>
@@ -276,12 +276,17 @@
             </div>
           </section>
 
-          <section class="set-page app-only" data-page="nudges" data-title="App nudges" hidden>
+          <section class="set-page" data-page="nudges" data-title="App nudges" hidden>
             <p class="hint">Opening a chosen app shows a notification with this list. Nothing is blocked.</p>
-            <p class="hint" id="nudge-status"></p>
+            <p class="hint app-only" id="nudge-status"></p>
             <h3>Nudge me when I open</h3>
             <ul class="tag-list" id="nudge-apps"></ul>
-            <button type="button" class="ghost small" id="nudge-choose-apps">Choose phone apps</button>
+            <button type="button" class="ghost small app-only" id="nudge-choose-apps">Choose phone apps</button>
+            <ul class="tag-list computer-programs" id="nudge-programs"></ul>
+            <form class="tag-add" id="nudge-add-program">
+              <input type="text" maxlength="64" placeholder="Add a computer program, like steam" autocapitalize="off" spellcheck="false" aria-label="New computer program">
+              <button type="submit" class="ghost small">Add</button>
+            </form>
             <h3>Things to do instead</h3>
             <ul class="nudge-list" id="nudge-things"></ul>
             <form class="tag-add" id="nudge-add">

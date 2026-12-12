@@ -80,7 +80,7 @@ options you don't pass. Config lives in `/etc/ignition/enforcer.json`. Edit it a
 | `--server-url URL` | Where this computer reaches the server. Defaults to the one on this computer. |
 | `--user USER` | Your login, for desktop notifications. Defaults to whoever ran `sudo`. |
 | `--host NAME` | Name shown on the Ignite page. Defaults to the hostname. |
-| `--no-notify` | No desktop notification when a blocked program is closed. |
+| `--no-notify` | No desktop notifications when programs are blocked or nudged. |
 | `--block LIST` | Extra programs to kill on this computer only, comma-separated. The shared list is in the app. |
 | `--block-ports LIST` | Local TCP ports to close to everyone during a burn, such as a self-hosted video server. |
 | `--t3-ports LIST` | [T3 Code](https://github.com/pingdotgg/t3code) ports to cut off during a burn, e.g. `3773`. |
@@ -264,9 +264,12 @@ a plain monospace otherwise. Plasma loads updated widgets when it restarts:
 - **Launch window:** a nudge, not a lock. Pick a daily stretch (say weekday afternoons). If you've been home
   a while and haven't started anything, it asks whether you want to light a T-minus. The phone recognises
   home from its Wi-Fi, with no location permission, and nothing leaves the device.
-- **App nudges:** choose apps under Settings → App nudges and list things to do instead. Opening one posts a
-  dismissible notification with that list; it doesn't cover or close the app. This uses the same accessibility
-  service as the blocker and needs notification permission. The apps and list sync with the other settings.
+- **App nudges:** choose Android apps or desktop program names under Settings → App nudges and list things to
+  do instead. Opening one posts a dismissible notification with that list; it doesn't cover, close or pause it.
+  Android uses the same accessibility service as the blocker and needs notification permission. Each computer's
+  enforcer notices a program's first process starting (focusing an already-running program doesn't count) and
+  uses its normal desktop notifications, so `--no-notify` turns these off too. Targets and the list sync with the
+  other settings, and the enforcer caches them for offline launches.
 - **Widgets** (Nothing-style, dot-matrix): *Ignite* (1×1), *Burn goals* (2×1).
 - **Sync:** Settings → Sync → the server's address. Everything merges both ways, and the newest edit wins.
   A burn started on the phone reaches the enforcers within a second. One started elsewhere shows up when

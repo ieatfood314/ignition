@@ -733,6 +733,7 @@ $("#lw-home-set").onclick = async () => {
 /* ---- app nudges */
 
 let nudgeApps = [];
+let nudgePrograms = [];
 let nudgeInstalledApps = null;
 const nudgeAppDialog = $("#nudge-app-dialog");
 
@@ -755,12 +756,18 @@ function nudgeThingRow(value) {
 
 function fillNudges(n) {
   nudgeApps = (n.apps || []).map((a) => ({ id: a.id, label: a.label || a.id }));
+  nudgePrograms = [...(n.programs || [])];
   renderNudgeApps();
+  renderNudgePrograms();
   $("#nudge-things").replaceChildren(...(n.things || []).map(nudgeThingRow));
 }
 
 function readNudges() {
-  return { apps: nudgeApps, things: $$("#nudge-things input").map((el) => el.value.trim()).filter(Boolean) };
+  return {
+    apps: nudgeApps,
+    programs: nudgePrograms,
+    things: $$("#nudge-things input").map((el) => el.value.trim()).filter(Boolean),
+  };
 }
 
 function renderNudgeApps() {
@@ -771,6 +778,28 @@ function renderNudgeApps() {
     edited();
   });
 }
+
+function renderNudgePrograms() {
+  $("#nudge-programs").innerHTML = nudgePrograms.map((name) => `<li><span>${esc(name)}</span><button type="button" class="tag-x" data-name="${esc(name)}" aria-label="Remove ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></li>`).join("");
+  $$("#nudge-programs button").forEach((b) => b.onclick = () => {
+    nudgePrograms = nudgePrograms.filter((name) => name !== b.dataset.name);
+    renderNudgePrograms();
+    edited();
+  });
+}
+
+$("#nudge-add-program").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("input", e.target), name = input.value.trim();
+  if (!/^[A-Za-z0-9._+-]{1,64}$/.test(name)) { toast("Use a program name like steam or vlc."); return; }
+  if (nudgePrograms.includes(name)) { input.value = ""; return; }
+  if (nudgePrograms.length >= 100) { toast("Keep the list to 100 programs."); return; }
+  nudgePrograms.push(name);
+  input.value = "";
+  renderNudgePrograms();
+  edited();
+  input.focus();
+});
 
 $("#nudge-add").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -961,10 +990,11 @@ function paintSummaries() {
   }
 
   const nudges = f.nudges;
+  const nudgeTargets = nudges.apps.length + nudges.programs.length;
   const nudgeSetup = nudges.apps.length > 0 && appInfo && (!appInfo.blocker.enabled || !appInfo.notifications.granted);
-  pill("nudges", nudgeSetup ? "Setup" : nudges.apps.length ? "On" : "Off", nudgeSetup ? "warn" : nudges.apps.length ? "on" : "off");
-  tile("nudges", nudges.apps.length ? plural(nudges.apps.length, "app") : "Off",
-    nudges.apps.length ? `${plural(nudges.things.length, "thing")} to do instead` : "A gentle nudge when you open a chosen app");
+  pill("nudges", nudgeSetup ? "Setup" : nudgeTargets ? "On" : "Off", nudgeSetup ? "warn" : nudgeTargets ? "on" : "off");
+  tile("nudges", nudgeTargets ? plural(nudgeTargets, "app") : "Off",
+    nudgeTargets ? `${plural(nudges.things.length, "thing")} to do instead` : "A gentle nudge when you open a chosen app");
 
   if (appInfo) {
     const bl = appInfo.blocker.enabled;
@@ -1099,7 +1129,7 @@ function fillSettings(s) {
   goalPainters.forEach((p) => p());
   fillWindow(s.launch_window);
   $("#lw-body").classList.toggle("off", !s.launch_window.enabled);
-  fillNudges(s.nudges || { apps: [], things: [] });
+  fillNudges(s.nudges || { apps: [], programs: [], things: [] });
   fillEndEarly(true);
 }
 
@@ -1181,7 +1211,7 @@ const stable = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && 
 const settingsChanged = () => settingsDoc && stable(readSettingsForm()) !== stable({
   // block is absent after migration; preserve it on an older standalone phone until LocalLimits reads it.
   goals: settingsDoc.goals, schedules: settingsDoc.schedules, block: settingsDoc.block, launch_window: settingsDoc.launch_window,
-  nudges: settingsDoc.nudges || { apps: [], things: [] }, end_early_over: settingsDoc.end_early_over,
+  nudges: settingsDoc.nudges || { apps: [], programs: [], things: [] }, end_early_over: settingsDoc.end_early_over,
 });
 
 let saveTimer = null;

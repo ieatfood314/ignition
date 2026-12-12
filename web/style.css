@@ -604,6 +604,7 @@ input[type="time"] { color-scheme: dark; font-family: var(--mono); font-size: 14
 
 .tag-list { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
 .tag-list:empty { display: none; }
+.computer-programs { margin-top: 12px; }
 .tag-list li:not(:has(.tag-x)) { padding-right: 11px; min-height: 32px; }
 .tag-list li {
   display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px 11px; border-radius: 7px;

@@ -46,7 +46,7 @@ DEFAULT_SETTINGS = {
     "goals": {"daily": 0, "weekly": 0},
     "schedules": [],
     "launch_window": DEFAULT_LAUNCH_WINDOW,
-    "nudges": {"apps": [], "things": []},
+    "nudges": {"apps": [], "programs": [], "things": []},
     "end_early_over": END_EARLY_OVER,
 }
 
@@ -233,14 +233,18 @@ def clean_launch_window(body):
 
 
 def clean_nudges(body):
-    """Phone apps that get a gentle notification, and the alternatives it lists."""
-    apps = clean_block({"apps": body.get("apps") or []})["apps"]
+    """Apps and programs that get a gentle notification, and the alternatives it lists."""
+    targets = clean_block({"apps": body.get("apps") or [], "programs": body.get("programs") or []})
+    programs = []
+    for name in targets["programs"]:
+        if name not in programs:
+            programs.append(name)
     things = []
     for value in (body.get("things") or [])[:20]:
         thing = str(value or "").strip()[:120]
         if thing and thing not in things:
             things.append(thing)
-    return {"apps": apps, "things": things}
+    return {"apps": targets["apps"], "programs": programs, "things": things}
 
 
 def clean_settings(body):
@@ -578,6 +582,7 @@ class App:
             (host, now(), status),
         )
         out = self.ignite_state()
+        out["nudges"] = self.settings()[0]["nudges"]
         if self.screen:
             # Limits hold on computers too: what's over its limit right now, burn or not.
             out["limit_block"] = self.screen.enforce()
