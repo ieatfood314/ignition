@@ -347,6 +347,18 @@ class Enforce(unittest.TestCase):
         self.assertIn("reddit.com", out["sites"])
         self.assertEqual(len(out["limits"]), 2)
 
+    def test_subreddit_titles_and_domains_count_toward_one_reddit_limit(self):
+        now = at(MON, 12)
+        self.send("pc-1234", "desktop", [(at(MON, 9), at(MON, 9, 10), "zen", "r/linux"),
+                                         (at(MON, 9, 10), at(MON, 9, 20), "zen", "r/3Dprinting")], now)
+        self.send("phone-1234", "phone", [(at(MON, 9, 20), at(MON, 9, 30), "org.mozilla.firefox",
+                                          "old.reddit.com")], now)
+        limits.save(self.db, {"targets": ["n:reddit"], "rules": [{"kind": "day", "minutes": 20}]}, now=now)
+        item = limits.report(self.db, now=now)["limits"][0]
+        self.assertEqual(item["state"]["rules"][0]["used"], 30 * M)
+        self.assertTrue(item["state"]["blocked"])
+        self.assertIn("reddit.com", limits.enforce(self.db, now=now)["sites"])
+
     def test_direct_burn_targets_enforce_exactly(self):
         now = at(MON, 12)
         self.send("pc-1234", "desktop", [(at(MON, 9), at(MON, 10), "com.termux", "")], now)

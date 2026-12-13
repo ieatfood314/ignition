@@ -75,9 +75,13 @@ class Titles(unittest.TestCase):
         self.assertEqual(core.site_from_caption("Reddit - The heart of the internet — Zen Browser"), "Reddit")
         self.assertEqual(core.site_from_caption("Inbox (3) - someone@example.com - Gmail — Mozilla Firefox"), "Gmail")
 
-    def test_an_unknown_short_name_is_kept(self):
-        self.assertEqual(core.site_from_caption("Best tents of the year | Outdoor Gear Lab — Zen Browser"),
-                         "Outdoor Gear Lab")
+    def test_a_document_or_page_title_is_not_made_into_a_site(self):
+        self.assertEqual(core.site_from_caption("Best tents of the year | Outdoor Gear Lab — Zen Browser"), "")
+        self.assertEqual(core.site_from_caption("Brackets and braces v17 — Zen Browser"), "")
+
+    def test_a_subreddit_title_is_reddit_even_without_the_site_name(self):
+        self.assertEqual(core.site_from_caption("r/linux — Zen Browser"), "Reddit")
+        self.assertEqual(core.site_from_caption("r/3Dprinting: printing stuff — Mozilla Firefox"), "Reddit")
 
 
 class Domains(Base):
@@ -102,7 +106,25 @@ class Domains(Base):
 
     def test_a_name_from_a_title_is_left_alone(self):
         self.assertEqual(core.site_name("Outdoor Gear Lab"), "Outdoor Gear Lab")
-        self.assertEqual(core.site_name("r/linux"), "r/linux")
+        self.assertEqual(core.site_name("r/linux"), "Reddit")
+        self.assertEqual(core.site_name("r/3Dprinting"), "Reddit")
+        self.assertEqual(core.site_name("r/3Dprinting: printing stuff"), "Reddit")
+
+    def test_a_browser_url_gives_only_its_main_host(self):
+        self.assertEqual(core.host_from_url("https://www.reddit.com/r/linux/comments/abc/a_post/"), "reddit.com")
+        self.assertEqual(core.host_from_url("https://cad.onshape.com/documents/abc/w/xyz/e/part"), "cad.onshape.com")
+        self.assertEqual(core.host_from_url("m.reddit.com/r/all. Search or enter address"), "reddit.com")
+        self.assertEqual(core.host_from_url("Search or enter address"), "")
+
+    def test_reddit_and_onshape_pages_are_one_site_each(self):
+        a = at("2026-03-10", 9)
+        self.send("desk-1", [(a, a + 600, "zen", "r/linux"),
+                              (a + 600, a + 1200, "zen", "old.reddit.com"),
+                              (a + 1200, a + 1800, "zen", "Onshape"),
+                              (a + 1800, a + 2400, "zen", "cad.onshape.com")], now=a + 3000)
+        things = {e["label"]: e["seconds"] for e in core.day_report(self.db, "2026-03-10", now=a + 3000)["entities"]}
+        self.assertEqual(things["Reddit"], 1200)
+        self.assertEqual(things["Onshape"], 1200)
 
     def test_the_phones_domain_and_the_computers_title_are_one_thing(self):
         a = at("2026-03-10", 9)

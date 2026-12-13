@@ -10,7 +10,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 die() { printf 'ignition tracker: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" != 0 ] || die "run this as yourself, not with sudo."
-python3 -c 'import dbus, gi' 2>/dev/null || die "needs python-dbus and python-gobject (on Arch: sudo pacman -S python-dbus python-gobject)."
+python3 -c 'import dbus, gi, pyatspi' 2>/dev/null || die "needs python-dbus, python-gobject and python-atspi (on Arch: sudo pacman -S python-dbus python-gobject python-atspi; on Debian/Ubuntu: sudo apt install python-dbus python3-gi python3-pyatspi)."
 
 server=
 if [ "${1:-}" = --server ] && [ -n "${2:-}" ]; then

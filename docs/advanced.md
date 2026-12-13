@@ -189,8 +189,11 @@ the UI. Custom categories also work as limit targets. Days run from 04:00 to 04:
   Lock-screen time never counts. Counting-rule updates rebuild only history after a real boundary Android
   still retains and replace it in one acknowledged request. Nothing is sent without a server.
 - **KDE Plasma computers** run `ignition-tracker`, a user service with a small KWin script that says which
-  window has focus. It keeps the window's class and, for browsers, the site at the end of the title, never the
-  title itself. It stores spans locally first, so nothing is lost while the server is out of reach. It stops for
+  window has focus. For browsers it reads the active page's domain through AT-SPI (`python-atspi`, or
+  `python3-pyatspi` on Debian/Ubuntu), falling back to a known site named in the window title. Different pages
+  on one domain therefore stay together; document and post titles never become sites. Only the domain and
+  window class are kept, never the title, URL path or page contents. It stores spans locally first, so nothing
+  is lost while the server is out of reach. It stops for
   the lock screen and inactivity. Local keyboard, mouse and touch input lets your time count even while
   background agents or SSH sessions run. Only input timestamps are used, never keys or coordinates; synthetic
   agent input does not count as human presence. This needs read access to `/dev/input` (the `input` group on

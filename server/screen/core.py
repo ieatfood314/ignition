@@ -323,13 +323,10 @@ IGNORED_APPS = {"plasmashell", "org.kde.plasmashell", "", "kwin_wayland", "ksmse
 def site_from_caption(caption):
     """Best-effort site name from a browser window title, or "" when the title doesn't say.
 
-    Titles look like "Video Name - YouTube — Zen Browser": split on the usual
-    separators, drop the browser's own name, and look for the site. A piece
-    that is a site we know wins; failing that the last piece, if it is short
-    enough to be a name. A long last piece is the page's own title (a product
-    listing, a document), which says nothing about where you were and is
-    nobody's business, so it isn't kept: that time is just the browser's.
-    It's read from the title, not the address, so it's a good guess and not a fact.
+    This is only a fallback for when the browser's address can't be read. Split
+    on the usual separators, drop the browser's own name, and look for a site
+    we know. An unknown last piece is usually the page or document title, not
+    the site, so keeping it would split one site into dozens of false entries.
     """
     parts = [caption]
     for sep in TITLE_SEPARATORS:
@@ -343,7 +340,27 @@ def site_from_caption(caption):
     for p in reversed(parts):
         if p.lower() in KNOWN_SITES:
             return p
-    return parts[-1] if parts and plausible_site(parts[-1]) else ""
+    # Subreddit pages don't always include "Reddit" in the window title.
+    if any(re.match(r"^r/[A-Za-z0-9_]+", p) for p in parts):
+        return "Reddit"
+    return ""
+
+
+# A browser's accessibility document gives a complete URL; its address bar may omit the scheme and append
+# a hint such as "Search or enter address". Only the host at the start is wanted, never the path or query.
+_URL_HOST = re.compile(
+    r"^\s*(?:[a-z][a-z0-9+.-]*://)?((?:[a-z0-9-]+\.)+[a-z]{2,63})(?::\d{1,5})?(?=[/?#\s.,;)]|$)", re.I)
+
+
+def host_from_url(text):
+    """The host at the start of a browser URL or address-bar value, with mobile/www noise removed."""
+    match = _URL_HOST.match(str(text))
+    if not match:
+        return ""
+    labels = match.group(1).lower().rstrip(".").split(".")
+    while len(labels) > 2 and labels[0] in ("www", "m", "mobile", "amp", "touch"):
+        labels = labels[1:]
+    return ".".join(labels)
 
 
 # Phones read the site from the address bar, so they send a domain ("m.youtube.com") where computers send
@@ -406,7 +423,9 @@ def site_from_host(host):
 
 
 def site_name(site):
-    """A site as it is shown and known: a domain becomes its name, a name from a title stays as it is."""
+    """A site as it is shown and known; old subreddit titles belong to Reddit too."""
+    if re.match(r"^r/[A-Za-z0-9_]+", site):
+        return "Reddit"
     return (site_from_host(site) or site) if "." in site and " " not in site else site
 
 

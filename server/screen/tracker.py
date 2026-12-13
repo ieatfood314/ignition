@@ -5,8 +5,9 @@ compositor's idle notice and gaps in our own heartbeat (suspend) tell us when
 nobody is there. What comes out is spans, written to a local database first
 and pushed to the hub when it can be reached, so nothing is lost offline.
 
-Only the window's class is kept, plus, for browsers, the site named at the
-end of the window title. Titles themselves are never stored.
+Only the window's class is kept, plus, for browsers, the host read from the
+page's accessibility document. A known site in the window title is the fallback.
+Titles, URL paths and page contents are never stored.
 """
 
 import glob
@@ -24,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import core
+from . import browser_url, core
 from .wayland_idle import IdleWatch
 from .physical_input import PhysicalInput
 
@@ -49,7 +50,8 @@ var lightcurveCurrent = null;
 function lightcurveSend(win) {
     callDBus("%(bus)s", "%(path)s", "%(bus)s", "ReportActive",
              win ? String(win.resourceClass) : "",
-             win ? String(win.caption) : "");
+             win ? String(win.caption) : "",
+             win ? win.pid : 0);
 }
 
 function lightcurveCaptionChanged() {
@@ -581,6 +583,9 @@ def run(hub=None):
 
     idle = IdleGate(recorder, policy_inhibited)
     agents = AgentGate(recorder, policy_inhibited)
+    urls = browser_url.Reader()
+    if not urls.available:
+        log(f"browser URL reading is unavailable ({urls.error}); falling back to known sites in window titles")
 
     def on_physical_input(at):
         agents.physical_input(at)
@@ -605,16 +610,20 @@ def run(hub=None):
                 agents.input(time.time())
 
     class Service(dbus.service.Object):
-        @dbus.service.method(BUS_NAME, in_signature="ss")
-        def ReportActive(self, app, caption):
+        @dbus.service.method(BUS_NAME, in_signature="ssi")
+        def ReportActive(self, app, caption, pid):
             app = str(app).strip()
-            site = core.site_from_caption(str(caption)) if app.lower() in core.BROWSERS else ""
+            caption = str(caption)
+            site = ""
+            if app.lower() in core.BROWSERS:
+                site = urls.host(int(pid), caption) or core.site_from_caption(caption)
             recorder.set_focus(app, site, time.time())
 
         @dbus.service.method(BUS_NAME, out_signature="s")
         def Status(self):
             result = status(recorder, uploader, device, name)
-            result.update(physical_input_available=physical.available, last_human_input=physical.last_input)
+            result.update(physical_input_available=physical.available, last_human_input=physical.last_input,
+                          browser_url_available=urls.available)
             return json.dumps(result)
 
         @dbus.service.method(BUS_NAME, out_signature="b")
