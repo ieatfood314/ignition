@@ -3,7 +3,7 @@
 #
 #   ./install.sh                 the app, plus the blocker for this computer
 #   ./install.sh --no-blocker    just the app
-#   ./install.sh --join URL      just the blocker, following the app on another computer
+#   ./install.sh --join URL      the desktop app and blocker, following a server on another computer
 #
 # Works straight from GitHub too, and running it again updates everything:
 #   curl -fsSL https://raw.githubusercontent.com/ieatfood314/ignition/main/install.sh | sh
@@ -45,7 +45,7 @@ usage: $0 [--no-blocker | --join URL]
 
   (nothing)       install the app, plus the blocker for this computer
   --no-blocker    just the app, nothing gets blocked on this computer
-  --join URL      just the blocker, following the app on another computer, e.g. http://desk:8445
+  --join URL      follow the app on another computer without starting a server here, e.g. http://desk:8445
 
 Advanced blocker options (programs, ports, hooks): sudo enforcer/install.sh --help
 USAGE
@@ -128,8 +128,16 @@ if [ -z "$join" ] && command -v tailscale >/dev/null; then
     fi
 fi
 
-# ---- widgets for the KDE Plasma desktop, if this is one
-widgets= tracker=
+# ---- widgets and the native window for Linux desktops
+widgets= tracker= desktop=
+if [ -f "$here/desktop/install.sh" ]; then
+    if python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("WebKit", "6.0"); from gi.repository import Gtk, WebKit' 2>/dev/null; then
+        if sh "$here/desktop/install.sh" --server "${join:-http://127.0.0.1:$port}" >/dev/null; then desktop=1
+        else say "Couldn't install the native desktop app."; fi
+    else
+        say "Desktop app: skipped (needs GTK 4, WebKitGTK 6 and Python GObject)."
+    fi
+fi
 if command -v kpackagetool6 >/dev/null; then
     if sh "$here/plasma/install.sh" --server "${join:-http://127.0.0.1:$port}" >/dev/null; then widgets=1
     else say "Couldn't add the KDE Plasma widgets."; fi
@@ -147,5 +155,6 @@ else
     say "  This computer follows the app at $join"
 fi
 [ -z "$blocker" ] || say "  Blocking:         on for this computer. Choose what to block in the app: Limits."
+[ -z "$desktop" ] || say "  Desktop app:      open ignition from your app launcher."
 [ -z "$widgets" ] || say "  Plasma widgets:   right-click the desktop › Add Widgets, and search for ignition."
 [ -z "$tracker" ] || say "  Screen time:      counted on this computer. See it in the app's Screen tab."

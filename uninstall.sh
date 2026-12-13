@@ -43,6 +43,10 @@ if [ -f "$tunit" ]; then
     rm -f "$tunit"
     systemctl --user daemon-reload
 fi
+rm -f "${XDG_BIN_HOME:-$HOME/.local/bin}/ignition-desktop"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/ca.heeney.ignition.desktop"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/ca.heeney.ignition.svg"
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/ignition/desktop.json"
 [ ! -d "$data/app" ] || rm -rf "$data/app"
 rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/ignition"
 

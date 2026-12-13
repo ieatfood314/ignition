@@ -8,7 +8,9 @@ Start with `docs/advanced.md`. Its "Pieces" section maps the repo, "Building" co
   - the burn, scrub and early-stop rules (`App`, with the constants at the top);
   - the HTTP handler (`make_handler`) and the launch `scheduler`.
 - `server/screen/` is screen time and limits (from lightcurve, merged in): `core.py` the record and reports, `limits.py` the limit rules and unlocks, `hub.py` their endpoints (mounted by `ignition.py`), `tracker.py` the Plasma tracker. Its data is a separate SQLite file, `<db>.screen.db`.
-- `web/` is the only UI, used by both the server and the Android app.
+- `web/` is the only UI, used by the server, the native desktop window and the Android app.
+  - `desktop.css` is scoped to `?desktop=1` and adapts the shared interface to wide native windows.
+  - `desktop/` is the GTK 4 + WebKitGTK 6 shell and its installer. It has no burn or limit rules of its own.
   - `app.js` (about 88 KB) and `style.css` (about 55 KB) are large.
   - `app.js` is divided by `/* ---- name ---- */` banners. Grep for the section you need and read that range, not the whole file.
   - `screen.js` is the Screen and Limits tabs and the Devices settings page.

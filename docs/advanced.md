@@ -17,6 +17,7 @@ server/screen/                  screen time and limits: the record (core), the l
                                 their endpoints (hub), and the Plasma tracker (tracker)
 tracker/                        installs the tracker as a user service on KDE Plasma computers
 web/                            the frontend (also bundled into the Android app)
+desktop/                        native GTK 4 + WebKitGTK 6 desktop window and its installer
 enforcer/ignition-enforcer.py   root daemon on each computer that applies the blocks
 enforcer/openrgb-ram            optional burn/idle RGB hook
 enforcer/install.sh             installs the enforcer as a system service
@@ -38,7 +39,8 @@ android/                        the Android app (Kotlin, no dependencies)
    Serve. This is plain HTTP, tailnet only. If Tailscale refuses, run
    `sudo tailscale set --operator=$USER` once and re-run the installer.
 
-`--join URL` does only step 2, pointing the enforcer at a server on another computer. Ports can be changed
+`--join URL` installs the blocker and native desktop client without another server, pointing them at a server on
+another computer. Ports can be changed
 with `IGNITION_PORT` and `IGNITION_TAILNET_PORT`.
 
 Piped from `curl`, the installer first clones the repo into `~/.local/share/ignition/app` (or downloads a
@@ -242,6 +244,19 @@ change it in each widget's settings, which also pick its accent: Nothing's red, 
 Settings, or any colour. They use Nothing's *Ndot 57* and *Lettera Mono* fonts when installed, and
 a plain monospace otherwise. Plasma loads updated widgets when it restarts:
 `systemctl --user restart plasma-plasmashell`.
+
+## Native desktop app
+
+On Linux desktops with GTK 4, WebKitGTK 6 and Python GObject, the installer adds **ignition** to the app
+launcher. This is a small native WebKit window around the same interface as the phone, with a wide cockpit
+layout, persistent window size and zoom, and a black offline page with Retry. It uses the local server, or
+the server passed to `install.sh --join`; `desktop/install.sh --server URL` installs just the desktop window
+and saves that address. There is no Electron runtime or second copy of ignition's rules.
+
+Keyboard shortcuts: **Ctrl+1 / 2 / 3** for Ignite / Screen / Rules, **Ctrl+,** for Settings, **Ctrl+R** to
+reload, **Ctrl++ / Ctrl− / Ctrl+0** for zoom, **F11** for fullscreen and **Ctrl+Q** to close. External links
+open in the default browser. Web updates arrive on the next load; `update.sh` refreshes the native shell
+when `desktop/` changes.
 
 ## Android app
 

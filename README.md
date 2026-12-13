@@ -54,9 +54,10 @@ Open a terminal, paste this and press Enter:
 curl -fsSL https://raw.githubusercontent.com/ieatfood314/ignition/main/install.sh | sh
 ```
 
-It asks for your password once, because blocking sites and closing programs needs it. When it's done it
-prints the address to open, normally **http://127.0.0.1:4580**. Bookmark it, then open **Limits** to choose what
-gets blocked while burning.
+It asks for your password once, because blocking sites and closing programs needs it. When it's done, open
+**ignition** from your app launcher (on desktops with GTK 4 and WebKitGTK 6), or the printed browser address,
+normally **http://127.0.0.1:4580**. Then open **Rules** to choose what gets blocked while burning. The native
+window has the same dial, Screen, Rules and Settings as the phone, arranged for a larger screen.
 
 On KDE Plasma it also adds two desktop and panel widgets: the Ignite dial and *Burn goals*. Right-click
 the desktop, choose **Add Widgets** and search for *ignition*.
@@ -102,7 +103,7 @@ private to your own devices instead of putting it on the internet.
 curl -fsSL https://raw.githubusercontent.com/ieatfood314/ignition/main/install.sh | sh -s -- --join http://desk:8445
 ```
 
-That computer gets only the blocker, and follows the burns and limits from the first one.
+That computer doesn't run another server: its blocker and native desktop app follow the first one.
 
 ## Using it
 

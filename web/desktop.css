@@ -1,0 +1,77 @@
+/* The native desktop app keeps the phone's cockpit, but gives the instruments room to breathe. */
+
+@media (min-width: 721px) {
+  .desktop .top,
+  .desktop main { max-width: 1180px; }
+
+  .desktop .top { padding: 16px 32px 14px; }
+  .desktop main { padding: 8px 32px 72px; }
+
+  .desktop .top .tabs {
+    position: absolute;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+  .desktop .top > .icon-btn { margin-left: auto; }
+
+  /* One large flight console on the left; its parameters and telemetry form a quiet right-hand stack. */
+  .desktop #page-ignite .ignite-wrap {
+    display: grid;
+    grid-template-columns: minmax(420px, 1.35fr) minmax(280px, .85fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: clamp(32px, 5vw, 80px);
+    align-items: center;
+    padding-top: clamp(8px, 3vh, 32px);
+  }
+
+  .desktop #page-ignite .console {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    width: min(100%, 550px);
+    justify-self: center;
+  }
+
+  .desktop #page-ignite .launch-params {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+  }
+
+  .desktop #page-ignite .session-info {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 14px;
+  }
+
+  .desktop #page-ignite .telemetry {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+    max-width: 390px;
+    margin-top: 28px;
+  }
+
+  .desktop #page-ignite .subdial { width: 152px; }
+  .desktop #page-ignite .sub-val { font-size: 34px; }
+
+  .desktop .set-body { max-width: 760px; }
+  .desktop .set-home { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .desktop .sys { min-height: 172px; padding: 18px 16px 14px; }
+
+  .desktop .toast { bottom: 32px; }
+}
+
+/* Narrow desktop windows return to the original single-column cockpit instead of squeezing it. */
+@media (min-width: 721px) and (max-width: 919px) {
+  .desktop #page-ignite .ignite-wrap {
+    display: flex;
+    padding-top: 2vh;
+  }
+
+  .desktop #page-ignite .console { width: min(72vw, 460px); }
+  .desktop #page-ignite .launch-params { margin-top: 6px; }
+  .desktop #page-ignite .session-info { margin-top: 16px; }
+  .desktop #page-ignite .telemetry { margin-top: 30px; }
+  .desktop .set-home { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

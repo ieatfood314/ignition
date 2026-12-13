@@ -65,6 +65,27 @@ For updates without a password, see Updating in docs/advanced.md."
         fi
     fi
 
+    # The native desktop window installs itself on desktops with WebKitGTK. Web updates need no reinstall:
+    # it loads them from the same server as the browser and Android app.
+    dmark="$(dirname "$state")/desktop-commit"
+    launcher="${XDG_DATA_HOME:-$HOME/.local/share}/applications/ca.heeney.ignition.desktop"
+    if [ -n "$code" ] && [ -f "$code/desktop/install.sh" ]; then
+        head=$(git -C "$code" rev-parse HEAD)
+        last=$(cat "$dmark" 2>/dev/null || true)
+        had=
+        [ ! -f "$launcher" ] || had=1
+        if [ ! -f "$launcher" ] || { [ -n "$last" ] && ! git -C "$code" diff --quiet "$last" "$head" -- desktop; }; then
+            if python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("WebKit", "6.0"); from gi.repository import Gtk, WebKit' 2>/dev/null; then
+                if sh "$code/desktop/install.sh" >/dev/null; then
+                    if [ -n "$had" ]; then say "native desktop app updated"
+                    else say "native desktop app added (find ignition in your app launcher)"; fi
+                else say "couldn't install the native desktop app"; fi
+            fi
+        fi
+        mkdir -p "$(dirname "$dmark")"
+        echo "$head" >"$dmark"
+    fi
+
     # The KDE Plasma widgets go in on the first update that finds Plasma, then stay current unless removed.
     widgets="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/ca.heeney.ignition"
     mark="$(dirname "$state")/widgets-commit"
