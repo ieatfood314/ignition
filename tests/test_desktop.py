@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,8 +53,11 @@ class ConfigTests(unittest.TestCase):
                 os.environ[name] = value
         self.temp.cleanup()
 
+    def test_server_defaults_without_configuration(self):
+        with mock.patch.object(desktop.Path, "read_text", side_effect=OSError("missing")):
+            self.assertEqual(desktop.load_server(), desktop.DEFAULT_SERVER)
+
     def test_server_is_persistent_and_private(self):
-        self.assertEqual(desktop.load_server(), desktop.DEFAULT_SERVER)
         desktop.save_server("https://ignition.example")
         path = desktop.config_path()
         self.assertEqual(json.loads(path.read_text()), {"server": "https://ignition.example"})
