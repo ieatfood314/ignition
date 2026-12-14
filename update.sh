@@ -69,7 +69,11 @@ For updates without a password, see Updating in docs/advanced.md."
     # it loads them from the same server as the browser and Android app.
     dmark="$(dirname "$state")/desktop-commit"
     launcher="${XDG_DATA_HOME:-$HOME/.local/share}/applications/ca.heeney.ignition.desktop"
-    if [ -n "$code" ] && [ -f "$code/desktop/install.sh" ]; then
+    packaged=
+    if command -v pacman >/dev/null 2>&1 && pacman -Q ignition-desktop >/dev/null 2>&1; then
+        packaged=1
+    fi
+    if [ -z "$packaged" ] && [ -n "$code" ] && [ -f "$code/desktop/install.sh" ]; then
         head=$(git -C "$code" rev-parse HEAD)
         last=$(cat "$dmark" 2>/dev/null || true)
         had=

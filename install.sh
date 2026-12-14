@@ -130,7 +130,11 @@ fi
 
 # ---- widgets and the native window for Linux desktops
 widgets= tracker= desktop=
-if [ -f "$here/desktop/install.sh" ]; then
+desktop_packaged=
+if command -v pacman >/dev/null 2>&1 && pacman -Q ignition-desktop >/dev/null 2>&1; then
+    desktop_packaged=1
+fi
+if [ -z "$desktop_packaged" ] && [ -f "$here/desktop/install.sh" ]; then
     if python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("WebKit", "6.0"); from gi.repository import Gtk, WebKit' 2>/dev/null; then
         if sh "$here/desktop/install.sh" --server "${join:-http://127.0.0.1:$port}" >/dev/null; then desktop=1
         else say "Couldn't install the native desktop app."; fi

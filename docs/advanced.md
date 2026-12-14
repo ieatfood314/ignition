@@ -256,10 +256,11 @@ layout, persistent window size and zoom, and a black offline page with Retry. It
 the server passed to `install.sh --join`; `desktop/install.sh --server URL` installs just the desktop window
 and saves that address. There is no Electron runtime or second copy of ignition's rules.
 
-Keyboard shortcuts: **Ctrl+1 / 2 / 3** for Ignite / Screen / Rules, **Ctrl+,** for Settings, **Ctrl+R** to
-reload, **Ctrl++ / Ctrl− / Ctrl+0** for zoom, **F11** for fullscreen and **Ctrl+Q** to close. External links
+Keyboard shortcuts: **Alt+Left / Right** for Back / Forward, **Ctrl+1 / 2 / 3** for Ignite / Screen /
+Rules, **Ctrl+,** for Settings, **Ctrl+R** to reload, **Ctrl++ / Ctrl− / Ctrl+0** for zoom, **F11** for
+fullscreen and **Ctrl+Q** to close. The header also has Back, Forward and Reload buttons. External links
 open in the default browser. Web updates arrive on the next load; `update.sh` refreshes the native shell
-when `desktop/` changes.
+when `desktop/` changes unless the client is installed as the `ignition-desktop` Arch package.
 
 ## Android app
 

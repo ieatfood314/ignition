@@ -223,6 +223,18 @@ def run_desktop(server: str) -> int:
                 Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
             header = Gtk.HeaderBar()
+            self.back_button = Gtk.Button.new_from_icon_name("go-previous-symbolic")
+            self.back_button.set_tooltip_text("Back (Alt+Left)")
+            self.back_button.connect("clicked", lambda _button: self.web.go_back())
+            header.pack_start(self.back_button)
+            self.forward_button = Gtk.Button.new_from_icon_name("go-next-symbolic")
+            self.forward_button.set_tooltip_text("Forward (Alt+Right)")
+            self.forward_button.connect("clicked", lambda _button: self.web.go_forward())
+            header.pack_start(self.forward_button)
+            reload_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
+            reload_button.set_tooltip_text("Reload (Ctrl+R)")
+            reload_button.connect("clicked", lambda _button: self.web.reload())
+            header.pack_end(reload_button)
             brand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
             icon_path = Path(__file__).resolve().parent.parent / "web" / "icon.svg"
             icon = Gtk.Image.new_from_file(str(icon_path)) if icon_path.exists() else Gtk.Image.new_from_icon_name("applications-utilities")
@@ -242,6 +254,10 @@ def run_desktop(server: str) -> int:
             self.web.set_background_color(background)
             self.web.connect("decide-policy", self.on_policy)
             self.web.connect("load-failed", self.on_load_failed)
+            self.web.connect("load-changed", self.update_navigation)
+            self.web.connect("notify::uri", self.update_navigation)
+            self.web.get_back_forward_list().connect("changed", self.update_navigation)
+            self.update_navigation()
             window.set_child(self.web)
 
             keys = Gtk.EventControllerKey()
@@ -256,6 +272,10 @@ def run_desktop(server: str) -> int:
 
         def load_home(self):
             self.web.load_uri(app_url(self.server))
+
+        def update_navigation(self, *_args):
+            self.back_button.set_sensitive(self.web.can_go_back())
+            self.forward_button.set_sensitive(self.web.can_go_forward())
 
         def on_policy(self, _web, decision, kind):
             if kind not in (WebKit.PolicyDecisionType.NAVIGATION_ACTION,
@@ -280,6 +300,13 @@ def run_desktop(server: str) -> int:
 
         def on_key(self, _controller, key, _code, modifiers):
             control = bool(modifiers & Gdk.ModifierType.CONTROL_MASK)
+            alt = bool(modifiers & Gdk.ModifierType.ALT_MASK)
+            if alt and key in (Gdk.KEY_Left, Gdk.KEY_Right):
+                if key == Gdk.KEY_Left:
+                    self.web.go_back()
+                else:
+                    self.web.go_forward()
+                return True
             if key == Gdk.KEY_F11:
                 if self.fullscreen:
                     self.window.unfullscreen()
