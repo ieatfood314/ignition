@@ -57,8 +57,8 @@ class FakeAtspi:
     STATE_ACTIVE = 6
 
 
-def document(url=""):
-    return Node(FakeAtspi.ROLE_DOCUMENT_WEB, url=url)
+def document(url="", name="", active=False):
+    return Node(FakeAtspi.ROLE_DOCUMENT_WEB, name, active=active, url=url)
 
 
 def window(caption, children, active=False):
@@ -97,6 +97,41 @@ class BrowserURLTest(unittest.TestCase):
         search = Node(FakeAtspi.ROLE_ENTRY, "Search Reddit", text="https://example.com/not-the-browser-address")
         tree = desktop([window("Page — Zen Browser", [search, document()], active=True)])
         self.assertEqual(self.host(tree), "")
+
+    def test_a_background_document_does_not_hide_the_page_in_the_window_title(self):
+        tree = desktop([window("Reddit — Zen Browser", [
+            document("https://duckduckgo.com", "DuckDuckGo"),
+            document("https://www.reddit.com/r/all", "Reddit"),
+        ], active=True)])
+        self.assertEqual(self.host(tree, "Reddit — Zen Browser"), "reddit.com")
+
+    def test_the_focused_document_wins_when_titles_do_not_identify_it(self):
+        tree = desktop([window("Page — Zen Browser", [
+            document("https://duckduckgo.com"),
+            document("https://old.reddit.com/r/all", active=True),
+        ], active=True)])
+        self.assertEqual(self.host(tree), "old.reddit.com")
+
+    def test_an_unread_counter_does_not_hide_the_matching_document(self):
+        tree = desktop([window("(3) Reddit — Zen Browser", [
+            document("https://duckduckgo.com", "DuckDuckGo"),
+            document("https://www.reddit.com/r/all", "(3) Reddit"),
+        ], active=True)])
+        self.assertEqual(self.host(tree, "(3) Reddit — Zen Browser"), "reddit.com")
+
+    def test_a_focused_document_outranks_a_stale_window_title(self):
+        tree = desktop([window("DuckDuckGo — Zen Browser", [
+            document("https://duckduckgo.com", "DuckDuckGo"),
+            document("https://old.reddit.com/r/all", "Reddit", active=True),
+        ], active=True)])
+        self.assertEqual(self.host(tree, "DuckDuckGo — Zen Browser"), "old.reddit.com")
+
+    def test_ambiguous_documents_fall_back_to_the_address_bar_not_the_first_tab(self):
+        address = Node(FakeAtspi.ROLE_ENTRY, "Address and search bar", text="https://www.reddit.com/r/all")
+        tree = desktop([window("Page — Zen Browser", [
+            address, document("https://duckduckgo.com"), document("https://old.reddit.com/r/all"),
+        ], active=True)])
+        self.assertEqual(self.host(tree), "reddit.com")
 
     def test_another_process_or_ambiguous_window_gives_no_site(self):
         tree = desktop([window("One — Zen Browser", [document("https://reddit.com")]),

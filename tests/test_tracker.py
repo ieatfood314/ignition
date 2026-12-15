@@ -2,16 +2,50 @@ import os
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import json
 import threading
 
 from tests import _path  # noqa: F401
 from screen import core, tracker
-from screen.tracker import Recorder
+from screen.tracker import BrowserFocus, Recorder
 from screen.physical_input import EVENT, activity, bitmap, trusted_device, useful_device
 
 T = 1_780_000_000.0  # an arbitrary moment
+
+
+class BrowserFocusTest(unittest.TestCase):
+    def test_browser_urls_are_read_afresh_instead_of_cached_with_the_caption(self):
+        reader = Mock()
+        reader.host.side_effect = ["duckduckgo.com", "reddit.com"]
+        focus = BrowserFocus(reader)
+        focus.report("zen", "Reddit — Zen Browser", 42)
+        self.assertEqual(focus.read(), ("zen", "duckduckgo.com"))
+        self.assertEqual(focus.read(), ("zen", "reddit.com"))
+
+    def test_a_transient_empty_read_keeps_the_last_good_site(self):
+        reader = Mock()
+        reader.host.side_effect = ["reddit.com", ""]
+        focus = BrowserFocus(reader)
+        focus.report("zen", "Reddit — Zen Browser", 42)
+        self.assertEqual(focus.read(), ("zen", "reddit.com"))
+        self.assertEqual(focus.read(), ("zen", "reddit.com"))
+
+    def test_a_different_caption_does_not_inherit_the_previous_site(self):
+        reader = Mock()
+        reader.host.side_effect = ["reddit.com", ""]
+        focus = BrowserFocus(reader)
+        focus.report("zen", "Reddit — Zen Browser", 42)
+        self.assertEqual(focus.read(), ("zen", "reddit.com"))
+        focus.report("zen", "An unknown page — Zen Browser", 42)
+        self.assertEqual(focus.read(), ("zen", ""))
+
+    def test_a_known_site_in_the_caption_remains_the_fallback(self):
+        reader = Mock()
+        reader.host.return_value = ""
+        focus = BrowserFocus(reader)
+        focus.report("zen", "Reddit — Zen Browser", 42)
+        self.assertEqual(focus.read(), ("zen", "Reddit"))
 
 
 class RecorderTest(unittest.TestCase):

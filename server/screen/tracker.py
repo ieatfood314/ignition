@@ -35,6 +35,7 @@ KWIN_SCRIPT_NAME = "ignition-tracker"
 OLD_BUS_NAME = "org.lightcurve.Tracker"  # the tracker from before lightcurve was part of ignition
 
 BEAT = 5  # seconds between heartbeats; an open span's end moves forward on each
+URL_REFRESH = 30  # captions cover most navigation; this catches stale DocURLs and silent in-tab changes
 GAP = 30  # a heartbeat this late means the machine was asleep, so the span ended at the last one
 MIN_SPAN = 1000  # ms; focus that passes through a window faster than this isn't recorded
 IDLE_AFTER = 180  # seconds without input before the compositor tells us
@@ -147,6 +148,34 @@ def device_identity(db):
 
 
 # ---- turning events into spans ----
+
+class BrowserFocus:
+    """The last browser window KWin reported; its URL is read afresh, not cached with the caption."""
+
+    def __init__(self, reader):
+        self.reader = reader
+        self.app = self.caption = self.site = ""
+        self.pid = 0
+
+    @property
+    def browser(self):
+        return self.app.lower() in core.BROWSERS
+
+    def report(self, app, caption, pid):
+        if (app, caption, pid) != (self.app, self.caption, self.pid):
+            self.site = ""  # a different page must not inherit the previous one's site
+        self.app, self.caption, self.pid = app, caption, pid
+
+    def read(self):
+        if self.browser:
+            # An accessibility tree can transiently have no document during navigation. On the same caption,
+            # keep the last good answer instead of flapping between a domain, a title fallback and no site.
+            site = self.reader.host(self.pid, self.caption) or self.site or core.site_from_caption(self.caption)
+        else:
+            site = ""
+        self.site = site
+        return self.app, site
+
 
 class Recorder:
     """Keeps the span that is open right now and writes it down as it grows.
@@ -584,6 +613,8 @@ def run(hub=None):
     idle = IdleGate(recorder, policy_inhibited)
     agents = AgentGate(recorder, policy_inhibited)
     urls = browser_url.Reader()
+    focused = BrowserFocus(urls)
+    last_url_read = 0.0
     if not urls.available:
         log(f"browser URL reading is unavailable ({urls.error}); falling back to known sites in window titles")
 
@@ -612,11 +643,10 @@ def run(hub=None):
     class Service(dbus.service.Object):
         @dbus.service.method(BUS_NAME, in_signature="ssi")
         def ReportActive(self, app, caption, pid):
-            app = str(app).strip()
-            caption = str(caption)
-            site = ""
-            if app.lower() in core.BROWSERS:
-                site = urls.host(int(pid), caption) or core.site_from_caption(caption)
+            nonlocal last_url_read
+            focused.report(str(app).strip(), str(caption), int(pid))
+            app, site = focused.read()
+            last_url_read = time.monotonic()
             recorder.set_focus(app, site, time.time())
 
         @dbus.service.method(BUS_NAME, out_signature="s")
@@ -667,6 +697,7 @@ def run(hub=None):
         if owner:
             GLib.timeout_add_seconds(2, load_script)  # give its scripting engine a moment after a restart
         else:
+            focused.report("", "", 0)
             recorder.set_focus("", "", time.time())
 
     def on_lock(active):
@@ -706,8 +737,17 @@ def run(hub=None):
                                    dbus_interface="org.freedesktop.login1.Manager", path="/org/freedesktop/login1")
 
     def tick():
+        nonlocal last_url_read
         now = time.time()
         check_agents(now)
+        # A caption can change before the browser updates DocURL, and some in-tab navigations change no
+        # caption. Re-read on the heartbeat so one stale result cannot mislabel an entire browsing session.
+        if (focused.browser and not recorder.locked and not recorder.idle and not recorder.agent
+                and time.monotonic() - last_url_read >= URL_REFRESH):
+            app, site = focused.read()
+            last_url_read = time.monotonic()
+            now = time.time()  # the synchronous accessibility walk can itself take a moment
+            recorder.set_focus(app, site, now)
         # A video may have stopped, or an ordinary notice may have resumed without any actual input.
         idle.apply(now)
         recorder.beat(now)

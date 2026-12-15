@@ -41,11 +41,28 @@ def _text(node):
         return ""
 
 
-def _host_in_window(root, atspi):
-    """The loaded document's host, or the address bar's host if no document says one."""
-    stack, seen, address = [root], 0, ""
+def _caption_title(caption):
+    """The page part of 'Page — Zen Browser', for matching a document to the active window."""
+    title = str(caption or "").strip()
+    for sep in core.TITLE_SEPARATORS:
+        for suffix in core.BROWSER_SUFFIXES:
+            ending = sep + suffix
+            if title.lower().endswith(ending):
+                title = title[:-len(ending)].rstrip()
+                return re.sub(r"^\(\d+\+?\)\s*|\s*\(\d+\+?\)$", "", title).strip()
+    return re.sub(r"^\(\d+\+?\)\s*|\s*\(\d+\+?\)$", "", title).strip()
+
+
+def _host_in_window(root, atspi, caption=""):
+    """The active document's host, or the address bar's host when the documents are ambiguous.
+
+    Zen can expose background tabs alongside the selected one. Never just take the first DocURL: that can
+    attribute a whole session to whichever background tab happens to come first in the tree.
+    """
+    stack, seen, address, documents = [root], 0, "", []
     document_roles = {getattr(atspi, role) for role in _DOCUMENT_ROLES if hasattr(atspi, role)}
     text_roles = {getattr(atspi, role) for role in _TEXT_ROLES if hasattr(atspi, role)}
+    current_states = {getattr(atspi, role) for role in ("STATE_ACTIVE", "STATE_FOCUSED") if hasattr(atspi, role)}
     while stack and seen < _MAX_NODES:
         node = stack.pop()
         seen += 1
@@ -54,13 +71,27 @@ def _host_in_window(root, atspi):
             if role in document_roles:
                 host = core.host_from_url(_document_url(node))
                 if host:
-                    return host
+                    states = node.getState()
+                    current = any(states.contains(state) for state in current_states)
+                    documents.append((host, str(node.name or "").strip(), current))
             elif role in text_roles and _ADDRESS_BAR.search(str(node.name or "")):
                 address = address or core.host_from_url(_text(node))
         except Exception:
             pass
         # Depth-first, in the browser's own order: browser chrome comes before page contents.
         stack.extend(reversed(_children(node)))
+
+    current = {host for host, _, active in documents if active}
+    if len(current) == 1:
+        return current.pop()
+    # The document's accessible name is its page title. It is compared locally and never recorded.
+    titles = {_caption_title(caption), _caption_title(getattr(root, "name", ""))} - {""}
+    named = {host for host, name, _ in documents if name and _caption_title(name) in titles}
+    if len(named) == 1:
+        return named.pop()
+    hosts = {host for host, _, _ in documents}
+    if len(hosts) == 1:
+        return hosts.pop()
     return address
 
 
@@ -97,7 +128,7 @@ def active_host(desktop, atspi, pid, caption):
         if id(root) in visited:
             continue
         visited.add(id(root))
-        host = _host_in_window(root, atspi)
+        host = _host_in_window(root, atspi, caption)
         if host:
             return host
     return ""
